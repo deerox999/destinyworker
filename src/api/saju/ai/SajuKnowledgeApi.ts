@@ -433,6 +433,9 @@ export async function SajuChatFull(
 ): Promise<Response> {
   const prisma = createPrismaClient(c.env.DB);
   const conversationId = c.req.param("id");
+  if (!conversationId) {
+    return c.json({ error: "Conversation not found or access denied" }, 404);
+  }
 
   try {
     const user = await getUserFromToken(c);

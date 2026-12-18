@@ -287,7 +287,7 @@ export async function RagDelete(c: Context): Promise<Response> {
 export async function RagUpdate(
   c: Context
 ): Promise<Response> {
-  const docId = parseInt(c.req.param("id"), 10);
+  const docId = parseInt(c.req.param("id") ?? "", 10);
 
   if (isNaN(docId)) {
     return c.json({ error: "Invalid document ID." }, 400);

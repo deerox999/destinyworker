@@ -1,15 +1,19 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
+import { MiddlewareHandler } from "hono";
 import { createUserCommunityRouter } from "./user.routes";
 import { createAdminCommunityRouter } from "./admin.routes";
 
-export function createCommunityRouter(): OpenAPIHono {
+export function createCommunityRouter(
+  authMiddleware: MiddlewareHandler,
+  adminGuard: MiddlewareHandler
+): OpenAPIHono {
   const app = new OpenAPIHono();
   
   // 사용자용 커뮤니티 API 라우트
   app.route("/user", createUserCommunityRouter());
 
-  // 관리자용 커뮤니티 API 라우트
-  app.route("/admin", createAdminCommunityRouter());
+  // 관리자용 커뮤니티 API 라우트 (인증 -> 관리자 권한 검증)
+  app.route("/admin", createAdminCommunityRouter(authMiddleware, adminGuard));
 
   // ===== 커뮤니티 API 전체 구조 =====
   //

@@ -1,10 +1,17 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
+import { MiddlewareHandler } from "hono";
 import { SuccessSchema } from "../../common/schemas";
 import { adminCommunityApi } from "./adminCommunityApi";
 import { adminColumnApi } from "./adminColumnApi";
 
-export function createAdminCommunityRouter(): OpenAPIHono {
+export function createAdminCommunityRouter(
+  authMiddleware: MiddlewareHandler,
+  adminGuard: MiddlewareHandler
+): OpenAPIHono {
   const app = new OpenAPIHono();
+
+  // 인증 -> 관리자 권한 가드 순으로 모든 관리자 커뮤니티 라우트 보호
+  app.use("*", authMiddleware, adminGuard);
 
   // 게시판 목록 조회 (관리자용 - 전체)
   const getBoardsRoute = createRoute({

@@ -1,4 +1,5 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
+import { MiddlewareHandler } from "hono";
 import { PaginationQuerySchema, SuccessSchema } from "../../common/schemas";
 import {
   getErrorLogs,
@@ -22,7 +23,10 @@ const LogInputSchema = z
   })
   .openapi({ type: "object" });
 
-export function createHistoryRouter(): OpenAPIHono {
+export function createHistoryRouter(
+  authMiddleware: MiddlewareHandler,
+  adminGuard: MiddlewareHandler
+): OpenAPIHono {
   const app = new OpenAPIHono();
 
   // [Admin] 에러 로그 조회
@@ -34,6 +38,7 @@ export function createHistoryRouter(): OpenAPIHono {
       "statusCode가 400 이상인 API 에러 로그를 페이지네이션으로 조회합니다.",
     tags: ["Admin"],
     security: [{ BearerAuth: [] }],
+    middleware: [authMiddleware, adminGuard] as const,
     request: {
       query: PaginationQuerySchema.extend({
         urlContains: z
@@ -208,6 +213,7 @@ export function createHistoryRouter(): OpenAPIHono {
     path: "/logs",
     summary: "API 호출 기록 조회",
     tags: ["History"],
+    middleware: [authMiddleware, adminGuard] as const,
     request: { query: GetLogsQuerySchema },
     responses: {
       200: {
@@ -311,6 +317,7 @@ export function createHistoryRouter(): OpenAPIHono {
     description:
       "기간 내 로그를 바탕으로 상태코드/URL/메서드/일별 통계를 제공합니다.",
     tags: ["History"],
+    middleware: [authMiddleware, adminGuard] as const,
     request: { query: GetStatsQuerySchema },
     responses: {
       200: {
