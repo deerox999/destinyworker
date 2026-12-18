@@ -1,5 +1,6 @@
 import { swaggerUI } from "@hono/swagger-ui";
 import { OpenAPIHono } from "@hono/zod-openapi";
+import { MiddlewareHandler } from "hono";
 import { bearerAuth } from "hono/bearer-auth";
 import { getSecret, verifyJWT } from "../common/utils";
 import { createAdminRouter } from "./admin/admin.routes";
@@ -64,7 +65,7 @@ export function createAppRouter(): OpenAPIHono<AppEnv> {
     await next();
   });
 
-  const authMiddleware = bearerAuth({
+  const authMiddleware: MiddlewareHandler = bearerAuth<AppEnv>({
     verifyToken: async (token, c) => {
       try {
         const payload = await verifyJWT(token, await getSecret(c.env.GOOGLE_CLIENT_SECRET));
@@ -83,6 +84,17 @@ export function createAppRouter(): OpenAPIHono<AppEnv> {
       }
     },
   });
+
+  const adminGuard: MiddlewareHandler = async (c, next) => {
+    const user = c.get("user") as { id: number; email: string; role: string } | undefined;
+    if (!user) {
+      return c.json({ success: false, error: "Unauthorized" }, 401);
+    }
+    if (user.role !== "admin") {
+      return c.json({ success: false, error: "관리자 권한이 필요합니다." }, 403);
+    }
+    await next();
+  };
 
   const apiConfig = {
     title: "Destiny Worker API",
@@ -160,8 +172,8 @@ export function createAppRouter(): OpenAPIHono<AppEnv> {
   app.route("/api/admin/recommendations", createRecommendationAdminRouter(authMiddleware));
   app.route("/api/celebrities", createCelebrityRouter(authMiddleware));
   app.route("/api/admin/celebrities", createCelebrityAdminRouter(authMiddleware));
-  app.route("/api/community", createCommunityRouter());
-  app.route("/api/history", createHistoryRouter());
+  app.route("/api/community", createCommunityRouter(authMiddleware, adminGuard));
+  app.route("/api/history", createHistoryRouter(authMiddleware, adminGuard));
   app.route("/api/sitemap", createSitemapRouter());
   app.route("/api/dream", createDreamRouter(authMiddleware));
 
