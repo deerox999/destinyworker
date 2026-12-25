@@ -13,34 +13,8 @@ import { getSecret } from "../../../../common/utils";
 import { logApi } from "../../../../common/historyLogger";
 import { SERVER_MODEL_CONFIG } from "../utils";
 /**
- * 524오류 때문에 논스트리밍 요청을 해도 내부적으로는 스트리밍 방식으로 호출 후 저장처리
- * 100초안에 ai가 응답을 내놓아야 하기때문
- */
-/**
-맞아요. 결론만 말하면:
-반드시 “클라이언트로의 스트리밍”이어야 100초를 회피하는 건 아닙니다.
-하지만 “우리 서버 → 외부(AI)” 구간이 Cloudflare 프록시(오렌지 구름)에 걸려 있으면, 하트비트/핑을 “클라이언트로” 보내도 524에는 전혀 영향이 없습니다. 524는 “Cloudflare → 오리진” 구간의 Proxy Read/Write Timeout(기본 100초/30초)에 걸려 발생하기 때문입니다. 즉, 브라우저로 보내는 핑은 해당 타임아웃을 연장하지 못합니다. 공식 문서도 장시간 처리에 대해 폴링·DNS-only 등으로 회피하라고 안내합니다. Cloudflare 524 문서
-현상 정리
-논스트리밍 3건 중 일부가 101초에 실패한 건, DO 내부에서 외부(AI) 호출이 CF 프록시 뒤에 있어 100초 Proxy Read Timeout에 걸린 케이스로 보입니다.
-다른 1건이 101초에 성공한 건, 외부가 더 빨리 초기 바이트를 흘려 주었거나 경로·엣지 차이로 간신히 넘긴 케이스일 수 있습니다.
-핵심 사실
-524는 “Cloudflare → 오리진” 구간의 타임아웃입니다. “우리 → 브라우저” 구간의 keepalive(하트비트)는 이 타임아웃과 무관합니다.
-따라서, 하트비트로 524를 회피할 수 없습니다. 필요 없어서 제거해 두었습니다.
-
-권장 회피책
-외부(AI) 호출 도메인을 Cloudflare 프록시에서 제외(DNS-only, 회색 구름)하거나, 
-애초에 Cloudflare가 끼지 않는 도메인으로 직접 호출.
-외부에 스트리밍 API가 있다면 “우리 → 외부”를 스트리밍으로 호출해 초기 바이트를 빠르게 받아 100초를 넘기지 않도록 유도(현재 그 방향으로 전환).
-엔터프라이즈 요금제에서만 Proxy Read Timeout 상향 가능.
-장시간 작업은 “즉시 응답 + 폴링” 아키텍처(이미 적용). 다만 외부 호출 자체가 CF 프록시에 걸려 있으면, 이 호출도 524에 걸릴 수 있으므로 위의 DNS-only가 사실상 정답입니다.
-요청하신 대로 하트비트는 제거했습니다. 남는 조치로, 외부(AI) 호출 경로를 Cloudflare 프록시에서 반드시 분리하거나(회색 구름) 구글 공식 엔드포인트를 직접 쓰도록 변경하는 걸 권합니다.
-하트비트/핑: 524 회피 불가
-실효 해법: 외부 호출을 CF 프록시 바깥으로, 또는 업스트림 스트리밍 사용, 또는 엔터프라이즈로 타임아웃 상향
-참고: Cloudflare 524 공식 문서
-변경 사항 요약
-DO 스트리밍 하트비트 제거
-논스트리밍도 업스트림은 스트림으로 처리해 초기 바이트 유도
-524 발생 시 백그라운드 전환/폴링 유지, 10분 초과 자동 실패/환불 유지
+ * `/analysis` jobs return after registration; Durable Object background processing
+ * continues independently of the submitting HTTP request.
  */
 export class SajuAnalysisWorker implements DurableObject {
   private state: DurableObjectState;
@@ -323,7 +297,7 @@ export class SajuAnalysisWorker implements DurableObject {
       const ai = new GoogleGenAI({ apiKey: key });
       const payload = buildGeminiPayload(job);
 
-      // 업스트림은 항상 스트리밍으로 호출해 524(100초 Proxy Read Timeout) 회피
+      // 스트리밍은 결과를 점진적으로 읽기 위한 것이며, 비동기 job의 업스트림 오류를 제거하지는 않는다.
       const streamingResp = await ai.models.generateContentStream(payload);
       if (!streamingResp) throw new Error("스트리밍 응답을 받을 수 없습니다.");
 

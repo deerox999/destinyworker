@@ -20,6 +20,7 @@
 - [policy/database-schema.md](./policy/database-schema.md): Prisma 모델명, D1 테이블명, 컬럼 순서 및 마이그레이션 규칙
 - [todo/README.md](./todo/README.md): 작업 대기 항목 작성 규칙
 - [idea/README.md](./idea/README.md): 아이디어 보관 규칙
+- [troubleshooting/README.md](./troubleshooting/README.md): AI 사용 중 발생한 오류 분석 및 해결 기록
 
 관련 항목만 필요한 만큼 읽어 토큰 낭비를 줄입니다. 프로젝트 구조/스키마 요약은 기존 `GEMINI.md`를 참고해 만든 것이므로 실제 코드로 검증되지 않은 세부사항은 확정 정보로 간주하지 않습니다.
 

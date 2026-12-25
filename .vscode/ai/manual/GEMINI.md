@@ -107,9 +107,12 @@
 - **프롬프트 생성**: 서버에서 옵션(분석관점, 이해도레벨, 분석요소, 어조 등) 기반 시스템/유저 프롬프트 안전 생성 (`analysisSajuApi.ts`, `prompt/*`)
 - **Durable Object (`SajuAnalysisWorker`)**:
   - 엔드포인트: `/jobs/create`, `/jobs/status`, `/jobs/stream`, `/jobs/process`
-  - Cloudflare 524 타임아웃(100초) 회피를 위해 논스트리밍 요청도 업스트림(Gemini)은 항상 스트리밍(`generateContentStream`)으로 호출하여 초기 바이트를 빠르게 수신
-  - 524/스트림 오류 시 백그라운드 처리 전환 및 폴링 유도, 10분 타임아웃 초과 시 자동 실패 처리 및 포인트 환불(`refundPoints`)
-  - 완료 시 품질 검사(미달 시 1회 재시도), DB 저장, 포인트 거래에 `analysisId` 연결, 필요 시 유명인 번역(`celebrityTranslation`) 자동 반영
+  - 기본 `/analysis` 요청은 작업 ID를 빠르게 반환하고, Gemini 처리는 Durable Object의 백그라운드 job으로 진행
+  - Gemini 호출은 내부적으로 스트리밍하지만, 이는 524 자체를 없애지 않음. 기본 job 경로에서 업스트림 524는 실패 처리와 환불로 이어지며, 스트리밍 전용 경로의 524 fallback과 구분 필요
+  - 10분 작업 제한 초과 시 실패 처리 및 포인트 환불(`refundPoints`)
+  - 위 Durable Object 흐름은 모든 AI API에 자동 적용되지 않습니다. 관상/손금 등 일부 API는 별도 동기 요청 경로를 사용하며, 전체 Gemini 호출 흐름과 524 대응은 [트러블슈팅 문서](../troubleshooting/gemini-timeout-and-async-jobs.md)를 참고합니다.
+  - 완료 시 응답 품질 검사, DB 저장, 포인트 거래에 `analysisId` 연결, 필요 시 유명인 번역(`celebrityTranslation`) 자동 반영
+  - 현재 프론트엔드는 작업 등록 응답 후 사용자에게 안내하며, `/analysis/status`를 이용한 자동 폴링은 구현되어 있지 않습니다. 상세 내용은 [트러블슈팅 문서](../troubleshooting/gemini-timeout-and-async-jobs.md)를 참고합니다.
 - **Durable Object (`ColumnWorker`)**:
   - 무료 API 키(`GOOGLE_GEMINI_FREE_APIKEY`)를 사용해 난이도(`초급`/`중급`/`고급`) 및 언어별 사주 칼럼 HTML 생성
   - 분량 검증(`validateHtml`) 및 기존 게시글과의 코사인/자카드 유사도 검사(`computeMaxSimilarity < 0.85`) 통과 시 커뮤니티 게시글로 자동 등록
