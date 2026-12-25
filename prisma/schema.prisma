@@ -25,19 +25,12 @@ model User {
   picture   String? /// 사용자 프로필 사진 URL (Google 계정 프로필 사진, 선택사항)
   role      String   @default("user") /// 사용자 역할 (user, admin)
   point     Int      @default(300) /// 사용자 포인트 (기본값: 300)
-  // 구독 만료 일시(UTC). null이면 미구독 상태
-  subscriptionUntil DateTime? /// 구독 만료 일시
   // 개인정보 동의 관련 필드들
   privacyConsent Boolean @default(false) /// 개인정보 수집 및 이용 동의 여부
   privacyConsentVersion String @default("1.0") /// 개인정보 수집 및 이용 동의 버전
-  privacyConsentAt DateTime? /// 개인정보 수집 및 이용 동의 일시
   reportStorageConsent Boolean @default(false) /// 분석 리포트 저장 동의 여부
   reportStorageConsentVersion String @default("1.0") /// 분석 리포트 저장 동의 버전
-  reportStorageConsentAt DateTime? /// 분석 리포트 저장 동의 일시
-  lastConsentAt DateTime? /// 전체 동의 일시 (가장 최근 동의 시점)
   consentStatus String @default("none") /// 동의 상태 (none, partial, complete)
-  createdAt DateTime @default(dbgenerated("(datetime('now', 'utc'))")) /// 계정 생성 시간
-  updatedAt DateTime @updatedAt /// 계정 정보 마지막 업데이트 시간
   sajuProfiles SajuProfile[] /// 관계: 한 사용자는 여러 사주 프로필을 가질 수 있음
   conversationHistories ConversationHistory[] /// 관계: 한 사용자는 여러 대화 기록을 가질 수 있음
   pointTransactions PointTransaction[] /// 관계: 한 사용자는 여러 포인트 거래 기록을 가질 수 있음
@@ -49,6 +42,13 @@ model User {
   commentLikes CommentLike[] /// 사용자가 추천한 댓글들
 
   payments    Payment[] /// 결제 관계: 한 사용자는 여러 결제를 가질 수 있음
+  // 구독 만료 일시(UTC). null이면 미구독 상태
+  subscriptionUntil DateTime? /// 구독 만료 일시
+  privacyConsentAt DateTime? /// 개인정보 수집 및 이용 동의 일시
+  reportStorageConsentAt DateTime? /// 분석 리포트 저장 동의 일시
+  lastConsentAt DateTime? /// 전체 동의 일시 (가장 최근 동의 시점)
+  createdAt DateTime @default(dbgenerated("(datetime('now', 'utc'))")) /// 계정 생성 시간
+  updatedAt DateTime @updatedAt /// 계정 정보 마지막 업데이트 시간
 }
 /// API 호출/에러 간단 로깅 테이블
 model ApiLog {
@@ -96,10 +96,12 @@ model SajuProfile {
   geomancy Json? /// 풍수지리 정보
   groupName String? /// 프로필 그룹 이름(선택)
   sortOrder Int     @default(0) /// 정렬 순서(낮을수록 먼저)
-  createdAt DateTime @default(dbgenerated("(datetime('now', 'utc'))")) /// 프로필 생성 시간
-  updatedAt DateTime @updatedAt /// 프로필 마지막 업데이트 시간
   /// 관계: 사주 프로필은 하나의 사용자에 속함 (사용자 삭제 시 프로필도 삭제)
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(dbgenerated("(datetime('now', 'utc'))")) /// 프로필 생성 시간
+  updatedAt DateTime @updatedAt /// 프로필 마지막 업데이트 시간
+
+  @@map("User-Profile")
 }
 
 /// 유명인물 테이블 - 유명인물 기본 정보 관리
@@ -135,15 +137,7 @@ model CelebrityTranslation {
   celebrity     Celebrity @relation(fields: [celebrityId], references: [id], onDelete: Cascade)
 
   @@unique([celebrityId, languageCode])
-}
-
-/// RAG 문서 테이블 - AI가 답변을 생성할 때 참고하는 문서 저장
-model Document {
-  id        Int      @id @default(autoincrement()) /// 문서 고유 ID (자동 증가)
-  text      String   @unique /// 문서 원본 텍스트
-  metadata  String?  /// JSON 형식의 메타데이터 (선택사항)
-  createdAt DateTime @default(dbgenerated("(datetime('now', 'utc'))")) /// 문서 생성 시간
-  updatedAt DateTime @default(dbgenerated("(datetime('now', 'utc'))")) @updatedAt /// 문서 마지막 업데이트 시간
+  @@map("Celebrity-Translation")
 }
 
 /// 추천 상품 정보
@@ -170,8 +164,10 @@ model ConversationHistory {
   userId          Int      /// 대화 소유자 ID
   role            String   /// 메시지 역할 ('user' 또는 'assistant')
   content         String   /// 메시지 내용
-  createdAt       DateTime @default(dbgenerated("(datetime('now', 'utc'))")) /// 메시지 생성 시간
   user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt       DateTime @default(dbgenerated("(datetime('now', 'utc'))")) /// 메시지 생성 시간
+
+  @@map("User-Conversation-History")
   @@index([conversationId])
   @@index([userId, conversationId, createdAt])
 }
@@ -185,9 +181,11 @@ model PointTransaction {
   type        String   /// 거래 유형 ('DEBIT': 차감, 'CREDIT': 증가)
   reference   String?  /// 참조 정보 (예: 사주 분석 ID)
   analysisId  Int?     /// 분석 결과 ID (SajuAnalysis와 연결)
-  createdAt   DateTime @default(dbgenerated("(datetime('now', 'utc'))")) /// 거래 시간
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade) /// 관계: 거래는 하나의 사용자에 속함
 
+  createdAt   DateTime @default(dbgenerated("(datetime('now', 'utc'))")) /// 거래 시간
+
+  @@map("User-Point")
   @@index([userId, createdAt])
   @@unique([userId, reference])
 }
@@ -195,20 +193,21 @@ model PointTransaction {
 /// 결제 테이블 - 외부 결제와 내부 사용자/포인트 적립을 연결
 model Payment {
   id          Int      @id @default(autoincrement()) /// 결제 고유 ID (자동 증가)
-  orderId     String   @unique /// 주문 ID (서버 생성)
   userId      Int      /// 사용자 ID
+  orderId     String   @unique /// 주문 ID (서버 생성)
   amount      Int      /// 주문 금액 (KRW)
   currency    String   @default("KRW") /// 통화 코드
   provider    String   @default("nicepay") /// 결제 제공자
   status      String   /// 결제 상태 (created, approved, failed)
   tid         String?  @unique /// 결제 TID (승인 후)
   rawData     String?  /// 결제 전문 (JSON)
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   approvedAt  DateTime? /// 승인 시각
   createdAt   DateTime @default(dbgenerated("(datetime('now', 'utc'))")) /// 생성 시간
   updatedAt   DateTime @updatedAt /// 갱신 시간
 
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-
+  @@map("User-Payment")
   @@index([userId, createdAt])
   @@index([status, createdAt])
 }
@@ -222,10 +221,10 @@ model Board {
   sortOrder   Int      @default(0) /// 정렬 순서
   isActive    Boolean  @default(true) /// 게시판 활성화 여부
   language    String   @default("ko") /// 언어 코드 (ko, en, ja, zh, vi)
-  createdAt   DateTime @default(dbgenerated("(datetime('now', 'utc'))")) /// 생성 시간
-  updatedAt   DateTime @updatedAt /// 마지막 업데이트 시간
   posts       Post[] /// 관계: 게시판에 속한 게시글들
   categories  BoardCategory[] /// 관계: 게시판에 속한 카테고리들
+  createdAt   DateTime @default(dbgenerated("(datetime('now', 'utc'))")) /// 생성 시간
+  updatedAt   DateTime @updatedAt /// 마지막 업데이트 시간
 
   @@unique([name, language])
   @@index([language])
@@ -239,13 +238,14 @@ model BoardCategory {
   sortOrder Int      @default(0) /// 정렬 순서
   isActive  Boolean  @default(true) /// 카테고리 활성화 여부
   language  String   @default("ko") /// 언어 코드 (ko, en, ja, zh, vi) - 보드와 동일 언어 사용 권장
-  createdAt DateTime @default(dbgenerated("(datetime('now', 'utc'))")) /// 생성 시간
-  updatedAt DateTime @updatedAt /// 마지막 업데이트 시간
   board     Board    @relation(fields: [boardId], references: [id], onDelete: Cascade) /// 관계: 카테고리는 하나의 게시판에 속함
   posts     Post[] /// 관계: 카테고리에 속한 게시글들
+  createdAt DateTime @default(dbgenerated("(datetime('now', 'utc'))")) /// 생성 시간
+  updatedAt DateTime @updatedAt /// 마지막 업데이트 시간
 
   @@index([language])
   @@unique([boardId, name])
+  @@map("Board-Category")
 }
 
 /// 게시글 테이블 - 커뮤니티 게시글 관리
@@ -254,19 +254,16 @@ model Post {
   boardId     Int      /// 소속 게시판 ID
   categoryId  Int      /// 소속 카테고리 ID
   authorId    Int?     /// 작성자 ID (로그인 사용자의 경우)
-  authorName  String?  /// 작성자 표시 이름 (익명 제거 후에도 캐시 용도로 유지)
-  authorImage String?  /// 작성자 이미지 URL (로그인 사용자의 경우)
   title       String   /// 게시글 제목
   content     String   /// 게시글 내용 (HTML content from QuillEditor)
+  authorName  String?  /// 작성자 표시 이름 (익명 제거 후에도 캐시 용도로 유지)
+  authorImage String?  /// 작성자 이미지 URL (로그인 사용자의 경우)
   viewCount   Int      @default(0) /// 조회수
   likeCount   Int      @default(0) /// 추천수
   commentCount Int     @default(0) /// 댓글수
   isNotice    Boolean  @default(false) /// 공지사항 여부
   isDeleted   Boolean  @default(false) /// 삭제 여부
   language    String   @default("ko") /// 언어 코드 (ko, en, ja, zh, vi)
-  createdAt   DateTime @default(dbgenerated("(datetime('now', 'utc'))")) /// 생성 시간
-  updatedAt   DateTime @updatedAt /// 마지막 업데이트 시간
-  
   // Relations
   board       Board    @relation(fields: [boardId], references: [id], onDelete: Cascade) /// 관계: 게시글은 하나의 게시판에 속함
   category    BoardCategory @relation(fields: [categoryId], references: [id]) /// 관계: 게시글은 하나의 카테고리에 속함
@@ -274,11 +271,14 @@ model Post {
   comments    Comment[] /// 관계: 게시글에 달린 댓글들
   postLikes   PostLike[] /// 관계: 게시글에 대한 추천들
   postTags    PostTag[] /// 관계: 게시글에 연결된 태그들
+  createdAt   DateTime @default(dbgenerated("(datetime('now', 'utc'))")) /// 생성 시간
+  updatedAt   DateTime @updatedAt /// 마지막 업데이트 시간
 
   @@index([language])
   @@index([language, createdAt])
   @@index([boardId, createdAt])
   @@index([categoryId, createdAt])
+  @@map("Board-Post")
 }
 
 /// 댓글 테이블 - 게시글 댓글 관리
@@ -286,22 +286,22 @@ model Comment {
   id          Int      @id @default(autoincrement()) /// 댓글 고유 ID
   postId      Int      /// 소속 게시글 ID
   authorId    Int?     /// 작성자 ID (로그인 사용자의 경우)
-  authorName  String?  /// 작성자 표시 이름 (익명 제거 후에도 캐시 용도로 유지)
-  authorImage String?  /// 작성자 이미지 URL (로그인 사용자의 경우)
   parentId    Int?     /// 부모 댓글 ID (대댓글용)
   content     String   /// 댓글 내용
+  authorName  String?  /// 작성자 표시 이름 (익명 제거 후에도 캐시 용도로 유지)
+  authorImage String?  /// 작성자 이미지 URL (로그인 사용자의 경우)
   likeCount   Int      @default(0) /// 추천수
   isDeleted   Boolean  @default(false) /// 삭제 여부
-  createdAt   DateTime @default(dbgenerated("(datetime('now', 'utc'))")) /// 생성 시간
-  updatedAt   DateTime @updatedAt /// 마지막 업데이트 시간
-  
   // Relations
   post        Post     @relation(fields: [postId], references: [id], onDelete: Cascade) /// 관계: 댓글은 하나의 게시글에 속함
   author      User?    @relation(fields: [authorId], references: [id]) /// 관계: 댓글은 하나의 사용자가 작성함 (선택적)
   parent      Comment? @relation("CommentReplies", fields: [parentId], references: [id]) /// 관계: 부모 댓글 (대댓글의 경우)
   replies     Comment[] @relation("CommentReplies") /// 관계: 자식 댓글들 (대댓글들)
   commentLikes CommentLike[] /// 관계: 댓글에 대한 추천들
+  createdAt   DateTime @default(dbgenerated("(datetime('now', 'utc'))")) /// 생성 시간
+  updatedAt   DateTime @updatedAt /// 마지막 업데이트 시간
   @@index([postId, parentId, createdAt]) /// 게시글별 댓글 조회를 위한 인덱스
+  @@map("Board-Post-Comment")
 }
 
 /// 게시글 추천 테이블 - 게시글 추천 관리
@@ -309,11 +309,12 @@ model PostLike {
   id        Int      @id @default(autoincrement()) /// 추천 기록 고유 ID
   postId    Int      /// 추천된 게시글 ID
   userId    Int      /// 추천한 사용자 ID
-  createdAt DateTime @default(dbgenerated("(datetime('now', 'utc'))")) /// 추천 시간
   // Relations
   post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade) /// 관계: 추천은 하나의 게시글에 속함
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade) /// 관계: 추천은 하나의 사용자에 속함
+  createdAt DateTime @default(dbgenerated("(datetime('now', 'utc'))")) /// 추천 시간
   @@unique([postId, userId]) /// 같은 사용자가 같은 게시글을 중복 추천할 수 없음
+  @@map("Board-Post-Like")
 }
 
 /// 댓글 추천 테이블 - 댓글 추천 관리
@@ -321,11 +322,12 @@ model CommentLike {
   id        Int      @id @default(autoincrement()) /// 추천 기록 고유 ID
   commentId Int      /// 추천된 댓글 ID
   userId    Int      /// 추천한 사용자 ID
-  createdAt DateTime @default(dbgenerated("(datetime('now', 'utc'))")) /// 추천 시간
   // Relations
   comment   Comment  @relation(fields: [commentId], references: [id], onDelete: Cascade) /// 관계: 추천은 하나의 댓글에 속함
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade) /// 관계: 추천은 하나의 사용자에 속함
+  createdAt DateTime @default(dbgenerated("(datetime('now', 'utc'))")) /// 추천 시간
   @@unique([commentId, userId]) /// 같은 사용자가 같은 댓글을 중복 추천할 수 없음
+  @@map("Board-Post-Comment-Like")
 }
 
 /// 태그 테이블 - 게시글 태그 관리
@@ -333,8 +335,9 @@ model Tag {
   id        Int      @id @default(autoincrement()) /// 태그 고유 ID
   name      String   /// 태그 이름
   language  String   @default("ko") /// 언어 코드 (ko, en, ja, zh, vi)
-  createdAt DateTime @default(dbgenerated("(datetime('now', 'utc'))")) /// 생성 시간
   postTags  PostTag[] /// 관계: 태그가 연결된 게시글들
+  createdAt DateTime @default(dbgenerated("(datetime('now', 'utc'))")) /// 생성 시간
+  @@map("Board-Post-TagName")
   @@unique([name, language])
   @@index([language])
 }
@@ -348,6 +351,7 @@ model PostTag {
   post   Post @relation(fields: [postId], references: [id], onDelete: Cascade) /// 관계: 연결은 하나의 게시글에 속함
   tag    Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade) /// 관계: 연결은 하나의 태그에 속함
   @@unique([postId, tagId]) /// 같은 게시글과 태그의 중복 연결 방지
+  @@map("Board-Post-Tag")
 } 
 
 /// 사주 분석 결과 테이블 - 사용자의 사주 분석 결과 저장
@@ -367,16 +371,17 @@ model SajuAnalysis {
   isFavorite      Boolean  @default(false) /// 즐겨찾기 여부
   i18n            String?  /// 언어 설정 (ko, en, ja, zh, vi 등)
   timezone        String?  /// 시간대 설정 (Asia/Seoul, America/New_York 등)
-  analysisStartedAt DateTime? /// 분석 시작 시간
-  analysisCompletedAt DateTime? /// 분석 완료 시간
   usageMetadata   String?  /// 토큰 사용량 등 메타데이터 (JSON 문자열)
   optionsJson     String?  /// 최초 요청 options 원본(JSON 문자열)
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade) /// 관계: 분석은 하나의 사용자에 속함
+  analysisStartedAt DateTime? /// 분석 시작 시간
+  analysisCompletedAt DateTime? /// 분석 완료 시간
   createdAt       DateTime @default(dbgenerated("(datetime('now', 'utc'))")) /// 분석 생성 시간
   updatedAt       DateTime @updatedAt /// 마지막 업데이트 시간
-  // Relations
-  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade) /// 관계: 분석은 하나의 사용자에 속함
+
   @@index([userId, createdAt]) /// 사용자별 최신 분석 조회를 위한 인덱스
   @@index([userId, isFavorite]) /// 즐겨찾기 조회를 위한 인덱스
+  @@map("User-Saju-Analysis")
 }
 
 /// 꿈해몽 원본 엔티티 - 언어 비의존 값 저장
@@ -386,10 +391,9 @@ model Dream {
   auspiciousness String   /// 길흉 여부 ("길몽" | "흉몽" | "평범")
   scores         Json     /// { total: 100, love: 30, ... } 0~100 정수 값만
   duplicateKey   String?  @unique /// 제목 기반 정규화 해시(약한 중복 방지; 최종은 유사도 검사)
+  translations   DreamTranslation[]
   createdAt      DateTime @default(dbgenerated("(datetime('now', 'utc'))"))
   updatedAt      DateTime @updatedAt
-
-  translations   DreamTranslation[]
 }
 
 /// 꿈해몽 번역/언어별 데이터
@@ -402,11 +406,11 @@ model DreamTranslation {
   keywords        Json     /// ["돈","지갑","동전","종이돈"]
   synonyms        Json     /// ["금전","재물","현금"]
   sources         Json     /// ["민속 설화","심리학 이론","동양 철학"]
+  dream           Dream    @relation(fields: [dreamId], references: [id], onDelete: Cascade)
   createdAt       DateTime @default(dbgenerated("(datetime('now', 'utc'))"))
   updatedAt       DateTime @updatedAt
 
-  dream           Dream    @relation(fields: [dreamId], references: [id], onDelete: Cascade)
-
   @@unique([dreamId, language])
   @@index([language, createdAt])
+  @@map("Dream-Translation")
 }

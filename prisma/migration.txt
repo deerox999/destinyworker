@@ -1,35 +1,56 @@
-/*
-  # 직접 쿼리 실행 (로컬은 --remote제거해야 함.)
-  (로컬) npx wrangler d1 execute destiny-local --command "ALTER TABLE SajuProfile ADD COLUMN groupName TEXT;"
-  (원격) npx wrangler d1 execute destiny-new --remote --command "ALTER TABLE SajuAnalysis ADD COLUMN optionsJson TEXT;"
-  (파일) npx wrangler d1 execute destiny-local --local --file=prisma/migrations/20250805102303_/migration.sql
-  
+D1 데이터베이스 변경
+====================
 
-npx wrangler d1 execute destiny --remote --command "ALTER TABLE "User" ADD COLUMN "subscriptionUntil" DATETIME;"
-npx wrangler d1 execute destiny-local --command "ALTER TABLE "Celebrity" ADD COLUMN "updatedAt" DATETIME NOT NULL DEFAULT (datetime('now', 'utc'));"
-npx wrangler d1 execute destiny-local --command "ALTER TABLE "Celebrity" DROP COLUMN "updatedAt""
+새 마이그레이션은 `prisma/d1-migrations/`에 순번과 설명을 붙인 SQL 파일로 추가합니다.
+예: `0002_add_profile_nickname.sql`
+마이그레이션 SQL에는 스키마 변경과 필요한 데이터 이관을 함께 작성합니다.
+테이블 이름은 [DB 스키마 정책](../.vscode/ai/policy/database-schema.md)의 계층 규칙을 따릅니다.
+Prisma 오류의 `main.TableName`에서 `main`은 SQLite 기본 스키마 이름이며, D1 이름이 아닙니다.
+원격 DB 이름은 `wrangler.toml`의 `database_name = "destiny"`로 유지하고, 로컬은
+`wrangler.local.json`의 `database_name = "destiny-local"`을 사용합니다.
 
-npx wrangler d1 execute destiny-local --command "ALTER TABLE "Payment" ADD COLUMN "rawData" String;"
-npx wrangler d1 execute destiny --remote --command  "ALTER TABLE "Payment" ADD COLUMN "rawData" String;"
+적용 순서
+---------
+1. `prisma/schema.prisma`와 마이그레이션 SQL을 함께 수정합니다.
+2. Prisma 클라이언트를 갱신합니다.
+   npx prisma generate
+3. 로컬 D1의 적용 대기 목록을 확인하고 적용합니다.
+   npx wrangler d1 migrations list destiny-local --local --config wrangler.local.json
+   npx wrangler d1 migrations apply destiny-local --local --config wrangler.local.json
+4. 로컬 동작과 데이터 결과를 확인한 뒤 운영 D1의 대기 목록을 확인하고 적용합니다.
+   npx wrangler d1 execute destiny --remote --command "SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name"
+   npx wrangler d1 migrations list destiny --remote
+   npx wrangler d1 migrations apply destiny --remote
 
-npx wrangler d1 execute destiny-local --local --file=prisma/migrations/Payment.sql
-npx wrangler d1 execute destiny --remote --file=prisma/migrations/Payment.sql
+운영 명령은 기본 `wrangler.toml`의 `destiny` DB를 사용합니다. 운영 적용 전 SQL과 대상 DB를
+확인하고, 로컬과 운영 양쪽에서 같은 마이그레이션을 순서대로 적용합니다. Wrangler가
+`d1_migrations` 테이블에 적용 이력을 기록하므로 이미 적용된 파일은 재적용되지 않습니다.
+테이블 이름 변경은 기존 테이블명을 사용하는 Worker 버전과 새 `@@map`을 사용하는 버전이
+동시에 동작할 수 없으므로, 운영 마이그레이션과 Worker 배포를 같은 점검 시간에 맞춥니다.
 
-npx wrangler d1 execute destiny-local --local --file=prisma/migrations/Recommendation.sql
-npx wrangler d1 execute destiny --remote --file=prisma/migrations/Recommendation.sql
-npx wrangler d1 execute destiny-local --local --file=prisma/migrations/SajuProfileAdditionalFields.sql
-npx wrangler d1 execute destiny --remote --file=prisma/migrations/SajuProfileAdditionalFields.sql
+SQL 예시
+--------
+컬럼 추가:
+  ALTER TABLE "User-Profile" ADD COLUMN "nickname" TEXT;
 
-npx wrangler d1 execute destiny-local --local --file=prisma/migrations/CelebrityLocationFields.sql
-npx wrangler d1 execute destiny --remote --file=prisma/migrations/CelebrityLocationFields.sql
+컬럼 이름 변경:
+  ALTER TABLE "User-Profile" RENAME COLUMN "oldName" TO "newName";
 
-  (동기화) npx prisma generate
+컬럼 삭제(SQLite 지원 버전 및 관련 제약 확인):
+  ALTER TABLE "User-Profile" DROP COLUMN "obsoleteColumn";
 
-  (1) Prisma 스키마로 전체 스키마 SQL 생성
-  npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script > prisma/migrations/full_schema.sql
-  (2) 생성된 스키마를 로컬 D1에 적용
-  npx wrangler d1 execute destiny-local --local --file=prisma/migrations/full_schema.sql
-  (2) 생성된 스키마를 원격 D1에 적용 (체크 필수)
-  npx wrangler d1 execute destiny --remote --file=prisma/migrations/full_schema.sql
-  
-*/
+컬럼 타입이나 제약 변경:
+  SQLite에서 직접 변경을 지원하지 않거나 제약 조건에 걸리는 경우 아래 테이블 재생성 방식을 사용합니다.
+
+데이터 이관:
+  UPDATE "User-Profile" SET "nickname" = "name" WHERE "nickname" IS NULL;
+
+직접 지원되지 않는 변경은 새 테이블 생성 → 데이터 복사/변환 → 기존 테이블 교체 방식으로
+작성합니다. 이때 인덱스, 고유 제약, 외래 키도 새 테이블에 다시 정의해야 합니다.
+필요하면 데이터 변환 SQL을 마이그레이션 파일에 함께 작성합니다.
+
+기존 `prisma/migrations/` SQL 파일은 과거에 수동 실행하던 파일이며, 새 D1 마이그레이션
+폴더와 별개입니다. 과거 파일을 다시 실행하거나 새 마이그레이션 폴더로 복사하지 않습니다.
+모델을 추가할 때는 실제 대상 DB에 테이블이 이미 있는지 확인하고, 없는 테이블의 rename을
+마이그레이션에 넣지 않습니다. `Dream` 및 `DreamTranslation`은 현재 운영 DB에 없으므로
+이번 테이블 rename에서 제외합니다.

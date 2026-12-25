@@ -17,6 +17,7 @@
 - [backend.md](./backend.md): 백엔드 구조와 구현 원칙
 - [api.md](./api.md): 라우트 개요, Swagger, API 기록 형식
 - [data-model.md](./data-model.md): 핵심 데이터 모델 참고
+- [policy/database-schema.md](./policy/database-schema.md): Prisma 모델명, D1 테이블명, 컬럼 순서 및 마이그레이션 규칙
 - [todo/README.md](./todo/README.md): 작업 대기 항목 작성 규칙
 - [idea/README.md](./idea/README.md): 아이디어 보관 규칙
 

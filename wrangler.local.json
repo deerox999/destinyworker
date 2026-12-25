@@ -11,7 +11,8 @@
     {
       "database_name": "destiny-local",
       "binding": "DB",
-      "database_id": "b9c839c9-2356-4bb9-ab20-46e32a85aa2b"
+      "database_id": "b9c839c9-2356-4bb9-ab20-46e32a85aa2b",
+      "migrations_dir": "prisma/d1-migrations"
     }
   ],
   "kv_namespaces": [

@@ -22,6 +22,7 @@ memory_mb = 128     # 메모리 사용량 제한 (128MB)
 database_name = "destiny"    # 프로덕션 데이터베이스
 binding = "DB"
 database_id = "f9ef2666-6d2f-419e-b54e-7d7f6951f036"
+migrations_dir = "prisma/d1-migrations"
 
 ## 로컬에 추가할 땐 이게 필요한데, 운영 배포시엔 오류가 발생하는 희한한...
 # [[d1_databases]]

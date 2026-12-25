@@ -100,7 +100,7 @@
 - **PointTransaction & Payment**: 포인트 증감 내역(`DEBIT`/`CREDIT`, `reference`, `analysisId`) 및 나이스페이 결제 원장(`orderId`, `tid`, `amount`, `status`, `rawData`)
 - **Celebrity & CelebrityTranslation**: 유명인 출생정보/조회수 및 언어별 이름/직업/설명/AI 분석 결과(`aiResponse`)
 - **Recommendation**: 추천 운세/궁합 상품 메타데이터, 배너/갤러리 이미지, 질문 목록 JSON
-- **Document & ConversationHistory**: RAG 지식 문서(텍스트/메타데이터) 및 대화형 채팅 히스토리
+
 - **Board / BoardCategory / Post / Comment / PostLike / CommentLike / Tag / PostTag**: 다국어(`ko`, `en`, `ja`, `zh`, `vi`) 기반 커뮤니티 도메인
 - **Dream & DreamTranslation**: 꿈해몽 기본 엔티티(길흉 `auspiciousness`, 항목별 점수 `scores`, 중복 방지키 `duplicateKey`) 및 언어별 번역(제목, 마크다운 본문, 키워드, 유의어, 출처)
 

@@ -1,0 +1,13 @@
+ALTER TABLE "BoardCategory" RENAME TO "Board-Category";
+ALTER TABLE "Post" RENAME TO "Board-Post";
+ALTER TABLE "Comment" RENAME TO "Board-Post-Comment";
+ALTER TABLE "PostLike" RENAME TO "Board-Post-Like";
+ALTER TABLE "PostTag" RENAME TO "Board-Post-Tag";
+ALTER TABLE "Tag" RENAME TO "Board-Post-TagName";
+ALTER TABLE "CommentLike" RENAME TO "Board-Post-Comment-Like";
+ALTER TABLE "SajuProfile" RENAME TO "User-Profile";
+ALTER TABLE "SajuAnalysis" RENAME TO "User-Saju-Analysis";
+ALTER TABLE "Payment" RENAME TO "User-Payment";
+ALTER TABLE "PointTransaction" RENAME TO "User-Point";
+ALTER TABLE "ConversationHistory" RENAME TO "User-Conversation-History";
+ALTER TABLE "CelebrityTranslation" RENAME TO "Celebrity-Translation";
