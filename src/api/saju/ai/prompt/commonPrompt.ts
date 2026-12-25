@@ -822,7 +822,7 @@ export const get궁합기본구조 = (
 
 // 특정 사용자를 위한 추가 질문 생성 함수
 export const 특별추가질문 = (user?: any, isDevelop?: boolean): string => {
-  if (user?.email === "deerox999@gmail.com" && isDevelop) {
+  if (user?.role === "admin" && isDevelop) {
     return `
   ## 🔍 **중요:** 프롬프트 개선 피드백 요청 (사주분석은 진행하지 말아주세요.)
   이것은 개발자의 loop 질문입니다. 솔직하고 객관적인 피드백을 제공해주시고, 구체적인 개선 방안을 제시해주세요.
