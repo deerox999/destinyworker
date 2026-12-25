@@ -81,7 +81,10 @@ export async function FollowUpAnalysisSaju(c: Context): Promise<Response> {
     const type = previous.type || "individual";
     const i18n = previous.i18n || "ko";
     const timezone = previous.timezone || "Asia/Seoul";
-    const inheritedModel: string = (previous as any).modelUsed || SERVER_MODEL_CONFIG.geminiModel;
+    const savedModel: string = (previous as any).modelUsed || SERVER_MODEL_CONFIG.geminiModel;
+    const inheritedModel = savedModel.toLowerCase().includes("pro")
+      ? SERVER_MODEL_CONFIG.proModel
+      : savedModel;
 
     // 이전 옵션 복원 (tone/context/language/understandingLevel 등)
     let toneHint: string | undefined = undefined;
@@ -114,7 +117,7 @@ export async function FollowUpAnalysisSaju(c: Context): Promise<Response> {
     // 포인트 비용 계산: 정책 기반(기본가 × 모델가중치 × 후속질문계수)
     const basePrice = getAnalysisBasePrice(analysisType, type);
     let modelFactor = 1;
-    if (inheritedModel.includes("pro")) {
+    if (inheritedModel === SERVER_MODEL_CONFIG.proModel || inheritedModel.includes("pro")) {
       const sub = await isSubscriptionActive(c.env.DB, user.id);
       modelFactor = getModelFactor(true, sub.active);
     }
@@ -187,7 +190,7 @@ export async function FollowUpAnalysisSaju(c: Context): Promise<Response> {
         user.id,
         pointsCost,
         `사주 재질문 작업 제출 실패로 인한 포인트 환불 (${type})`,
-        `analysis_saju_followup_refund_${Date.now()}`
+        reference
       );
       return c.json(
         {

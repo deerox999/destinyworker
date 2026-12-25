@@ -1,5 +1,4 @@
 import { createPrismaClient } from "../../../common/prismaUtils";
-import { getSecret } from "../../../common/utils";
 import {
   ColumnJob,
   computeMaxSimilarity,
@@ -87,9 +86,8 @@ export class ColumnWorker implements DurableObject {
         const existing = await fetchExistingTitlesAndContents(prisma);
         const existingTitles = existing.map((p: any) => p.title);
 
-        const geminiApiKey = await getSecret(this.env.GOOGLE_GEMINI_FREE_APIKEY);
         const cleanTitle = await generateTitleIfNeeded(
-          geminiApiKey,
+          this.env,
           job.level,
           existingTitles,
           givenTitle
@@ -98,12 +96,11 @@ export class ColumnWorker implements DurableObject {
         await this.state.storage.put(job.id, job);
 
         const html = await generateColumnHtml(
-          geminiApiKey,
+          this.env,
           job.level,
           job.language,
           cleanTitle,
-          existingTitles,
-          this.env
+          existingTitles
         );
 
         const v = validateHtml(html);

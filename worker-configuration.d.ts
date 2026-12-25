@@ -10,6 +10,10 @@ interface __BaseEnv_Env {
 	GOOGLE_CLIENT_SECRET: SecretsStoreSecret;
 	GOOGLE_GEMINI_API_KEY: SecretsStoreSecret;
 	GOOGLE_GEMINI_FREE_APIKEY: SecretsStoreSecret;
+	CLOUDFLARE_AI_TOKEN: string;
+	CLOUDFLARE_ACCOUNT_ID: string;
+	AI_GATEWAY_ID: string;
+	AI_GATEWAY_WEBHOOK_URL: string;
 	NICE_CLIENT_KEY: SecretsStoreSecret;
 	NICE_SECRET_KEY: SecretsStoreSecret;
 	EMAIL: SendEmail;

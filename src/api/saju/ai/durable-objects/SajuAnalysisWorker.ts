@@ -1,5 +1,11 @@
-import { GoogleGenAI } from "@google/genai";
 import { getAnalysisBasePrice, updatePointTransactionAnalysisId, refundPoints } from "../../../../common/paymentUtils";
+import {
+  createAiGatewayCallbackToken,
+  createAiGatewayWebhookUrl,
+  extractGeminiText,
+  generateGeminiContent,
+  submitGeminiBackground,
+} from "../aiGateway";
 import {
   buildGeminiPayload,
   generateTitle,
@@ -9,9 +15,10 @@ import {
   type AnalysisJob
 } from "../utils";
 import { createPrismaClient } from "../../../../common/prismaUtils";
-import { getSecret } from "../../../../common/utils";
 import { logApi } from "../../../../common/historyLogger";
-import { SERVER_MODEL_CONFIG } from "../utils";
+
+const JOB_TIMEOUT_MS = 10 * 60 * 1000;
+
 /**
  * `/analysis` jobs return after registration; Durable Object background processing
  * continues independently of the submitting HTTP request.
@@ -128,6 +135,8 @@ export class SajuAnalysisWorker implements DurableObject {
         return this.handleJobStream(request);
       case "/jobs/process":
         return this.handleJobProcess(request);
+      case "/jobs/gateway-webhook":
+        return this.handleGatewayWebhook(request);
       default:
         return new Response("Not Found", { status: 404 });
     }
@@ -174,16 +183,16 @@ export class SajuAnalysisWorker implements DurableObject {
   private async handleJobCreate(request: Request): Promise<Response> {
     try {
       const body = (await request.json()) as any;
-      const job = this.createJob(body, body.jobId);
+      const { gatewayInput, ...jobBody } = body;
+      const job = this.createJob(jobBody, body.jobId);
 
       // 생성 직후 상태 저장
       this.jobs.set(job.id, job);
       await this.state.storage.put(job.id, job);
 
-      // Queue 없이 비동기 처리: 초기 저장 + 장시간 처리까지 백그라운드로 수행
-      this.state.waitUntil(this.initializeAndProcessJob(job));
-      // 알람 스케줄: 인스턴스 종료/재시작에도 재개되도록 보조
-      await this.scheduleAlarmSoon();
+      // 알람은 작업을 재실행하지 않고, 실행이 중단된 작업의 시간 초과만 처리한다.
+      await this.scheduleJobDeadlineAlarm(job);
+      this.state.waitUntil(this.initializeAndProcessJob(job, gatewayInput));
 
       return this.createSuccessResponse({
         success: true,
@@ -239,11 +248,12 @@ export class SajuAnalysisWorker implements DurableObject {
    * POST /jobs/stream
    */
   private async handleJobStream(request: Request): Promise<Response> {
+    let tempJob: AnalysisJob | undefined;
     try {
       const body = (await request.json()) as any;
       
       // 1. 임시 job 객체 생성 (DB 저장용)
-      const tempJob = this.createJob(body, body.jobId);
+      tempJob = this.createJob(body, body.jobId);
       tempJob.status = "processing";
       (tempJob as any).route = "/jobs/stream";
 
@@ -259,9 +269,9 @@ export class SajuAnalysisWorker implements DurableObject {
       );
 
       if (!initialSaveResult.success) {
-        throw new Error(
-          `스트리밍 분석 작업 초기화에 실패했습니다: ${initialSaveResult.error}`
-        );
+        const message = `스트리밍 분석 작업 초기화에 실패했습니다: ${initialSaveResult.error}`;
+        await this.failJob(tempJob, message);
+        return this.createErrorResponse("스트리밍 작업 초기화 실패", message, 500);
       }
 
       // 3. analysisId를 포함한 최종 job 객체 저장
@@ -272,6 +282,12 @@ export class SajuAnalysisWorker implements DurableObject {
       // 스트리밍 처리 시작 (클라이언트로 스트리밍 응답 전송)
       return this.processStreamingJob(tempJob.id, true);
     } catch (error) {
+      if (tempJob) {
+        await this.failJob(
+          tempJob,
+          error instanceof Error ? error.message : "Unknown error"
+        );
+      }
       return this.createErrorResponse(
         "Invalid request body",
         error instanceof Error ? error.message : "Unknown error"
@@ -279,7 +295,11 @@ export class SajuAnalysisWorker implements DurableObject {
     }
   }
 
-  private async processStreamingJob(jobId: string, shouldStreamToClient: boolean = true): Promise<Response> {
+  private async processStreamingJob(
+    jobId: string,
+    shouldStreamToClient: boolean = true,
+    gatewayInput?: any
+  ): Promise<Response> {
     const job = this.jobs.get(jobId);
     if (!job) {
       return this.createErrorResponse("Job not found", `Job with id ${jobId} not found`, 404);
@@ -292,33 +312,50 @@ export class SajuAnalysisWorker implements DurableObject {
       this.scheduleJobTimeout(job);
       await this.state.storage.put(job.id, job);
 
-      // Gemini API 호출 준비
-      const key = await getSecret(this.env.GOOGLE_GEMINI_FREE_APIKEY);
-      const ai = new GoogleGenAI({ apiKey: key });
-      const payload = buildGeminiPayload(job);
+      const payload = gatewayInput ?? buildGeminiPayload(job);
 
-      // 스트리밍은 결과를 점진적으로 읽기 위한 것이며, 비동기 job의 업스트림 오류를 제거하지는 않는다.
-      const streamingResp = await ai.models.generateContentStream(payload);
-      if (!streamingResp) throw new Error("스트리밍 응답을 받을 수 없습니다.");
+      job.aiStartedAt = new Date().toISOString();
+      if (!shouldStreamToClient) {
+        if (job.gatewayWebhookToken) {
+          return this.createSuccessResponse({
+            success: true,
+            jobId,
+            analysisId: job.analysisId,
+            status: "processing",
+          });
+        }
+        job.gatewayWebhookToken = createAiGatewayCallbackToken();
+        await this.state.storage.put(job.id, job);
 
-      if (shouldStreamToClient) {
-        return this.createStreamingResponse(job, streamingResp, jobId);
-      } else {
-        // 클라이언트로는 스트리밍하지 않고 내부 처리만 수행
-        return this.processStreamingInternal(job, streamingResp, jobId);
+        const webhookUrl = createAiGatewayWebhookUrl(
+          this.env,
+          job.userId,
+          job.id,
+          job.gatewayWebhookToken
+        );
+        job.gatewayRunId = await submitGeminiBackground(this.env, payload, webhookUrl);
+        await this.state.storage.put(job.id, job);
+        return this.createSuccessResponse({
+          success: true,
+          jobId,
+          analysisId: job.analysisId,
+          status: "processing",
+        });
       }
+
+      await this.state.storage.put(job.id, job);
+
+      const response = await generateGeminiContent(this.env, payload);
+      const streamingResp = (async function* () {
+        yield { text: response.text, usageMetadata: response.usageMetadata };
+      })();
+      return this.createStreamingResponse(job, streamingResp, jobId);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unknown error";
-      const code = (error as any)?.code || (error as any)?.status;
-      const is524 = message?.includes("524") || code === 524;
-
-      if (shouldStreamToClient && is524) {
-        // 스트림 생성 전에 524가 발생한 경우: 백그라운드로 전환하고 간단한 SSE 알림 반환
-        this.state.waitUntil(this.processStreamingJob(job.id, false));
-        return this.createSSENoticeAndClose("스트리밍 연결이 시간초과되어 백그라운드 처리로 전환합니다.");
-      }
-
       await this.failJob(job, message);
+      if (shouldStreamToClient) {
+        return this.createSSEErrorAndClose(job.error || message);
+      }
       return this.createErrorResponse("스트리밍 처리 실패", job.error || message, 500);
     }
   }
@@ -367,7 +404,7 @@ export class SajuAnalysisWorker implements DurableObject {
           }
 
           // 스트리밍 완료 후 저장/업데이트는 항상 백그라운드에서만 수행
-          // 품질 검증/재시도/환불까지 포함한 최종화 로직으로 위임
+          // 품질 검증과 성공 저장/실패 환불을 최종화 로직으로 위임
           self.state.waitUntil(self.finalizeAndPersist(job.id, fullResponse, latestUsageMetadata));
           if (!streamCanceledByClient) {
             controller.enqueue(new TextEncoder().encode("data: [DONE]\n\n"));
@@ -376,30 +413,14 @@ export class SajuAnalysisWorker implements DurableObject {
         } catch (error) {
           console.error("스트리밍 오류:", error);
           const message = error instanceof Error ? error.message : "Unknown error";
-          const is524 = message?.includes("524") || (error as any)?.code === 524;
-
-          if (is524) {
-            // 스트리밍 연결 문제로 판단, 백그라운드 비스트리밍으로 자동 전환
-            self.state.waitUntil(self.processStreamingJob(job.id, false));
-
-            const notice = `data: ${JSON.stringify({
-              type: "notice",
-              message: "스트리밍 연결이 끊겨 백그라운드 처리로 전환합니다.",
-            })}\n\n`;
-            if (!streamCanceledByClient) {
-              controller.enqueue(new TextEncoder().encode(notice));
-              controller.close();
-            }
-          } else {
-            await self.failJob(job, message);
-            const errorData = `data: ${JSON.stringify({
-              type: "error",
-              message: job.error || message,
-            })}\n\n`;
-            if (!streamCanceledByClient) {
-              controller.enqueue(new TextEncoder().encode(errorData));
-              controller.close();
-            }
+          await self.failJob(job, message);
+          const errorData = `data: ${JSON.stringify({
+            type: "error",
+            message: job.error || message,
+          })}\n\n`;
+          if (!streamCanceledByClient) {
+            controller.enqueue(new TextEncoder().encode(errorData));
+            controller.close();
           }
         } finally {
           // no-op
@@ -420,61 +441,22 @@ export class SajuAnalysisWorker implements DurableObject {
     });
   }
 
-  /**
-   * 내부 처리만 수행 (클라이언트로 스트리밍 전송 안 함)
-   */
-  private async processStreamingInternal(job: AnalysisJob, streamingResp: any, jobId: string): Promise<Response> {
-    try {
-      // 스트리밍 응답 처리
-      const { fullResponse, latestUsageMetadata } = await this.processStreamChunks(streamingResp);
-
-      // 저장/업데이트는 백그라운드 최종화 로직으로 위임
-      this.state.waitUntil(this.finalizeAndPersist(job.id, fullResponse, latestUsageMetadata));
-
-      return this.createSuccessResponse({
-        success: true,
-        jobId: jobId,
-        analysisId: job.analysisId,
-        status: "processing",
-        message: "분석 결과를 검증 중입니다. 필요 시 1회 재시도 후 최종 반영됩니다.",
-      });
-    } catch (error) {
-      await this.failJob(job, error instanceof Error ? error.message : "Unknown error");
-      return this.createErrorResponse("내부 스트리밍 처리 실패", job.error || "Unknown error", 500);
-    }
-  }
-
-  /**
-   * 간단한 SSE 알림 후 즉시 종료하는 스트림 생성
-   */
-  private createSSENoticeAndClose(message: string): Response {
+  private createSSEErrorAndClose(message: string): Response {
     const stream = new ReadableStream({
       start(controller) {
-        const notice = `data: ${JSON.stringify({ type: "notice", message })}\n\n`;
-        controller.enqueue(new TextEncoder().encode(notice));
+        const error = `data: ${JSON.stringify({ type: "error", message })}\n\n`;
+        controller.enqueue(new TextEncoder().encode(error));
+        controller.enqueue(new TextEncoder().encode("data: [DONE]\n\n"));
         controller.close();
       },
     });
-    return new Response(stream);
-  }
-
-  /**
-   * 스트리밍 응답 처리 공통 로직
-   */
-  private async processStreamChunks(streamingResp: any): Promise<{ fullResponse: string; latestUsageMetadata: any }> {
-    let fullResponse = "";
-    let latestUsageMetadata: any = null;
-    
-    for await (const chunk of streamingResp) {
-      if (chunk.text) {
-        fullResponse += chunk.text;
-        if (chunk.usageMetadata) {
-          latestUsageMetadata = chunk.usageMetadata;
-        }
-      }
-    }
-    
-    return { fullResponse, latestUsageMetadata };
+    return new Response(stream, {
+      headers: {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache",
+        Connection: "keep-alive",
+      },
+    });
   }
 
   /**
@@ -492,13 +474,15 @@ export class SajuAnalysisWorker implements DurableObject {
       return;
     }
 
+    this.setJobOptionsStatus(job, "completed");
     const saveResult = await updateSajuAnalysis(
       job.analysisId,
       fullResponse,
       analysisCompletedAt,
       this.env,
       latestUsageMetadata,
-      chartJson ?? null
+      chartJson ?? null,
+      job.optionsJson
     );
 
     if (saveResult.success) {
@@ -542,8 +526,8 @@ export class SajuAnalysisWorker implements DurableObject {
     const text = (fullResponse || "").trim();
     if (text.length === 0) return true;
     if (text.length <= 30) return true;
-    const startedMs = Date.parse(job.createdAt);
-    if (isFinite(startedMs)) {
+    const startedMs = Date.parse(job.aiStartedAt || "");
+    if (Number.isFinite(startedMs)) {
       const elapsed = completedAt.getTime() - startedMs;
       if (elapsed <= 10_000) return true;
     }
@@ -551,13 +535,12 @@ export class SajuAnalysisWorker implements DurableObject {
   }
 
   /**
-   * 최종화: 품질검사 → 재시도(1회) → 성공 저장 또는 실패 환불
+   * 최종화: 품질검사 → 성공 저장 또는 실패 환불
    * 항상 백그라운드에서만 호출되어야 함
    */
   private async finalizeAndPersist(jobId: string, fullResponse: string, latestUsageMetadata: any): Promise<void> {
     const job = this.jobs.get(jobId);
     if (!job) return;
-    let shouldClearTimeout = true;
     try {
       // 이미 완료/실패된 작업은 중복 저장 방지
       if (job.status === "completed" || job.status === "failed") {
@@ -604,10 +587,7 @@ export class SajuAnalysisWorker implements DurableObject {
     } catch (e) {
       await this.failJob(job!, e instanceof Error ? e.message : "Unknown error");
     } finally {
-      // 재시도 중이 아닐 때만 타임아웃 정리
-      if (shouldClearTimeout) {
-        this.clearJobTimeout(jobId);
-      }
+      this.clearJobTimeout(jobId);
     }
   }
 
@@ -637,7 +617,7 @@ export class SajuAnalysisWorker implements DurableObject {
         // usageMetadata 저장
         ...(latestUsageMetadata && {
           usageMetadata: latestUsageMetadata,
-          modelVersion: SERVER_MODEL_CONFIG.proModel,
+          modelVersion: job.model,
         }),
       },
     }
@@ -656,6 +636,8 @@ export class SajuAnalysisWorker implements DurableObject {
       (job as any).route = "/jobs/process";
       
       this.jobs.set(job.id, job);
+      await this.state.storage.put(job.id, job);
+      await this.scheduleJobDeadlineAlarm(job);
 
       // 스트리밍 처리 시작 (클라이언트로 스트리밍 응답 전송하지 않음)
       return this.processStreamingJob(job.id, false);
@@ -669,11 +651,78 @@ export class SajuAnalysisWorker implements DurableObject {
     }
   }
 
+  private async handleGatewayWebhook(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    const jobId = url.searchParams.get("jobId");
+    const token = request.headers.get("x-aig-webhook-token");
+    if (!jobId || !token) {
+      return this.createErrorResponse("Invalid callback", "jobId or callback token is missing", 400);
+    }
+
+    let payload: unknown;
+    try {
+      payload = await request.json();
+    } catch {
+      return this.createErrorResponse("Invalid callback", "Callback body must be JSON", 400);
+    }
+    if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+      return this.createErrorResponse("Invalid callback", "Callback body has an invalid format", 400);
+    }
+
+    let job = this.jobs.get(jobId);
+    if (!job) {
+      job = await this.state.storage.get<AnalysisJob>(jobId);
+      if (job) this.jobs.set(jobId, job);
+    }
+    if (!job) {
+      return this.createErrorResponse("Job not found", "Callback job does not exist", 404);
+    }
+    if (!job.gatewayWebhookToken || job.gatewayWebhookToken !== token) {
+      return this.createErrorResponse("Unauthorized callback", "Callback token is invalid", 401);
+    }
+    if (job.status === "completed" || job.status === "failed") {
+      return this.createSuccessResponse({ success: true, duplicate: true, status: job.status });
+    }
+
+    const callback = payload as Record<string, any>;
+    if (job.gatewayRunId && callback.id !== job.gatewayRunId) {
+      return this.createErrorResponse("Invalid callback", "Gateway run ID does not match", 409);
+    }
+    if (callback.error) {
+      await this.failJob(job, "AI Gateway에서 Gemini 요청 처리에 실패했습니다.");
+      return this.createSuccessResponse({ success: true, status: "failed" });
+    }
+
+    let text: string;
+    try {
+      text = extractGeminiText(callback.result);
+    } catch {
+      await this.failJob(job, "AI Gateway Gemini 응답 형식이 올바르지 않습니다.");
+      return this.createSuccessResponse({ success: true, status: "failed" });
+    }
+    if (!text.trim()) {
+      await this.failJob(job, "AI Gateway에서 빈 Gemini 응답을 반환했습니다.");
+      return this.createSuccessResponse({ success: true, status: "failed" });
+    }
+
+    const usageMetadata =
+      callback.usage ??
+      callback.result?.usageMetadata ??
+      callback.result?.usage ??
+      null;
+    await this.finalizeAndPersist(job.id, text, usageMetadata);
+    const completedJob = this.jobs.get(job.id);
+    return this.createSuccessResponse({
+      success: true,
+      status: completedJob?.status ?? "processing",
+    });
+  }
+
 
   /**
    * Queue 없이 동작할 때: 초기 DB 저장 후 내부 처리까지 백그라운드로 수행
    */
-  private async initializeAndProcessJob(job: any): Promise<void> {
+  private async initializeAndProcessJob(job: any, gatewayInput?: any): Promise<void> {
     try {
       // 1) 초기 레코드 생성
       const analysisStartedAt = new Date();
@@ -687,9 +736,10 @@ export class SajuAnalysisWorker implements DurableObject {
       );
 
       if (!initialSaveResult.success) {
-        job.status = "failed";
-        job.error = `분석 작업 초기화에 실패했습니다: ${initialSaveResult.error}`;
-        this.jobs.set(job.id, job);
+        await this.failJob(
+          job,
+          `분석 작업 초기화에 실패했습니다: ${initialSaveResult.error}`
+        );
         return;
       }
 
@@ -700,10 +750,9 @@ export class SajuAnalysisWorker implements DurableObject {
       await this.state.storage.put(job.id, job);
       // 타임아웃 스케줄링
       this.scheduleJobTimeout(job);
-      await this.scheduleAlarmSoon();
 
       (job as any).route = (job as any).route || "/jobs/create";
-      await this.processStreamingJob(job.id, false);
+      await this.processStreamingJob(job.id, false, gatewayInput);
     } catch (error) {
       const msg = error instanceof Error ? error.message : "Unknown error";
       await this.failJob(job, msg);
@@ -725,6 +774,7 @@ export class SajuAnalysisWorker implements DurableObject {
       // 최종 실패 처리 및 환불
       job.status = "failed";
       job.error = message;
+      this.setJobOptionsStatus(job, "failed");
       this.jobs.set(job.id, job);
       await this.state.storage.put(job.id, job);
 
@@ -733,9 +783,12 @@ export class SajuAnalysisWorker implements DurableObject {
         try {
           await updateSajuAnalysis(
             job.analysisId,
-            `분석이 예상보다 오래 걸려 중단되었거나 오류가 발생했습니다.\n사유: ${message} \n 포인트 환불 처리 완료: ${job.pointsCost}`,
+            `분석이 예상보다 오래 걸려 중단되었거나 오류가 발생했습니다.\n사유: ${message}`,
             new Date(),
-            this.env
+            this.env,
+            undefined,
+            undefined,
+            job.optionsJson
           );
         } catch (e) {
           console.error("[SajuAnalysisWorker] 실패 업데이트 오류:", e);
@@ -744,7 +797,7 @@ export class SajuAnalysisWorker implements DurableObject {
 
       // 포인트 환불
       try {
-        await refundPoints(
+        const refundResult = await refundPoints(
           this.env.DB,
           job.userId,
           job.pointsCost,
@@ -752,6 +805,9 @@ export class SajuAnalysisWorker implements DurableObject {
           job.reference,
           job.analysisId
         );
+        if (!refundResult.success) {
+          console.error("[SajuAnalysisWorker] 포인트 환불 실패:", refundResult.message);
+        }
       } catch (refundError) {
         console.error("[SajuAnalysisWorker] 환불 처리 오류:", refundError);
       }
@@ -762,10 +818,26 @@ export class SajuAnalysisWorker implements DurableObject {
     }
   }
 
+  private setJobOptionsStatus(job: AnalysisJob, status: "completed" | "failed"): void {
+    if (!job.optionsJson) return;
+    try {
+      const options = JSON.parse(job.optionsJson);
+      if (typeof options !== "object" || options === null || Array.isArray(options)) {
+        throw new Error("optionsJson must be a JSON object");
+      }
+      job.optionsJson = JSON.stringify({ ...options, jobStatus: status });
+    } catch (error) {
+      console.error("[SajuAnalysisWorker] Job status metadata update failed", {
+        jobId: job.id,
+        error: error instanceof Error ? error.message : "Unknown error",
+      });
+    }
+  }
+
   /**
    * 작업 타임아웃 스케줄링 (기본 10분)
    */
-  private scheduleJobTimeout(job: AnalysisJob, timeoutMs: number = 10 * 60 * 1000): void {
+  private scheduleJobTimeout(job: AnalysisJob, timeoutMs: number = JOB_TIMEOUT_MS): void {
     // 기존 타이머 정리
     this.clearJobTimeout(job.id);
 
@@ -794,7 +866,7 @@ export class SajuAnalysisWorker implements DurableObject {
   }
 
   /**
-   * DO 알람: 인스턴스 재시작/중단 이후에도 보류 작업을 재개
+   * DO 알람은 AI 요청을 다시 실행하지 않고, 남아 있는 작업의 시간 초과만 처리한다.
    */
   async alarm(): Promise<void> {
     if (this.isProcessingFromAlarm) return;
@@ -809,34 +881,29 @@ export class SajuAnalysisWorker implements DurableObject {
 
         // 10분 초과 시 실패 처리
         const createdAtMs = Date.parse(job.createdAt);
-        if (isFinite(createdAtMs) && now - createdAtMs > 10 * 60 * 1000) {
-          await this.failJob(job, "작업 시간이 10분을 초과했습니다.");
+        if (!Number.isFinite(createdAtMs)) {
+          await this.failJob(job, "작업 생성 시각을 확인할 수 없습니다.");
           continue;
         }
-
-        // 메모리에 올리고 처리 재개 (논스트리밍으로 내부 처리)
-        this.jobs.set(job.id, job);
-        try {
-          await this.processStreamingJob(job.id, false);
-        } catch (e) {
-          await this.failJob(job, e instanceof Error ? e.message : "Unknown error");
+        if (now - createdAtMs >= JOB_TIMEOUT_MS) {
+          await this.failJob(job, "작업 시간이 10분을 초과했습니다.");
         }
       }
     } finally {
       this.isProcessingFromAlarm = false;
-      // 아직 미완료 작업이 남았으면 알람을 조금 뒤에 다시 예약
       const list = await this.state.storage.list<AnalysisJob>({});
-      for (const [, job] of list) {
-        if (job && (job.status === "pending" || job.status === "processing")) {
-          await this.scheduleAlarmSoon();
-          break;
-        }
-      }
+      const activeJob = [...list.values()].find(
+        (job) => job && job.status !== "completed" && job.status !== "failed"
+      );
+      if (activeJob) await this.scheduleJobDeadlineAlarm(activeJob);
     }
   }
 
-  private async scheduleAlarmSoon(delayMs: number = 1000): Promise<void> {
-    const when = Date.now() + delayMs;
-    await this.state.storage.setAlarm(when);
+  private async scheduleJobDeadlineAlarm(job: AnalysisJob): Promise<void> {
+    const createdAtMs = Date.parse(job.createdAt);
+    const deadline = Number.isFinite(createdAtMs)
+      ? createdAtMs + JOB_TIMEOUT_MS
+      : Date.now() + JOB_TIMEOUT_MS;
+    await this.state.storage.setAlarm(Math.max(Date.now() + 1000, deadline));
   }
 }

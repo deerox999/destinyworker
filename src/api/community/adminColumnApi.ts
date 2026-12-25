@@ -1,9 +1,6 @@
 import { Context } from "hono";
 import { createPrismaClient, isAdmin } from "../../common/prismaUtils";
-import { getSecret } from "../../common/utils";
-import { GoogleGenAI } from "@google/genai";
-import { buildTitleOnlyPrompt, ColumnLevel } from "../saju/ai/prompt/sajuColumnPrompt";
-import { SERVER_MODEL_CONFIG, logUsageMetadata } from "../saju/ai/utils";
+import { ColumnLevel } from "../saju/ai/prompt/sajuColumnPrompt";
 import {
   DEFAULT_SIMILARITY_THRESHOLD,
   FIXED_LANGUAGE,
@@ -39,18 +36,16 @@ export const adminColumnApi = {
       const existing = await fetchExistingTitlesAndContents(prisma);
       const existingTitles = existing.map((p: any) => p.title);
 
-      const geminiApiKey = await getSecret(c.env.GOOGLE_GEMINI_FREE_APIKEY);
       if (!title || title.trim().length === 0) {
-        title = await generateTitleIfNeeded(geminiApiKey, level, existingTitles, undefined);
+        title = await generateTitleIfNeeded(c.env, level, existingTitles, undefined);
       }
       const cleanTitle = normalizeTitle(title!);
       const html = await generateColumnHtml(
-        geminiApiKey,
+        c.env,
         level,
         language,
         cleanTitle,
-        existingTitles,
-        c.env
+        existingTitles
       );
 
       const v = validateHtml(html);
@@ -157,31 +152,10 @@ export const adminColumnApi = {
       const existingTitles = existing.map((p: any) => p.title);
 
       // 제목 제안
-      const geminiApiKey = await getSecret(env.GOOGLE_GEMINI_FREE_APIKEY);
-      const ai = new GoogleGenAI({ apiKey: geminiApiKey });
-      const titlePrompt = buildTitleOnlyPrompt(level, undefined, existingTitles);
-      const titlePayload = {
-        model: SERVER_MODEL_CONFIG.geminiModel,
-        systemInstruction: { parts: [{ text: "제목 한 줄만 반환" }] },
-        contents: [{ role: "user", parts: [{ text: titlePrompt }] }],
-        generationConfig: { temperature: 0.6, maxOutputTokens: 256 },
-      };
-      const tResp: any = await ai.models.generateContent(titlePayload);
-      logUsageMetadata(env, tResp);
-      let titleFromAi = "";
-      try {
-        const cand = (tResp as any)?.candidates?.[0];
-        const parts = cand?.content?.parts || [];
-        titleFromAi = parts
-          .map((p: any) => (typeof p?.text === "string" ? p.text : ""))
-          .join("");
-      } catch (_) {
-        titleFromAi = String((tResp as any)?.text || "");
-      }
-      const cleanTitle = normalizeTitle(String(titleFromAi).trim());
+      const cleanTitle = await generateTitleIfNeeded(env, level, existingTitles);
 
       // 본문 생성 (유틸 사용)
-      const html = await generateColumnHtml(geminiApiKey, level, FIXED_LANGUAGE, cleanTitle, existingTitles, env);
+      const html = await generateColumnHtml(env, level, FIXED_LANGUAGE, cleanTitle, existingTitles);
 
       // 검증
       const v2 = validateHtml(html);

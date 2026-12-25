@@ -1,6 +1,5 @@
 import { Context } from "hono";
 import { createPrismaClient, isAdmin } from "../../common/prismaUtils";
-import { getSecret } from "../../common/utils";
 import { areTitlesDuplicate, computeContentSimilarity, generateDreamWithAi, makeDuplicateKey, translateDreamWithAi, validateMarkdown } from "./dreamUtils";
 
 export const dreamApi = {
@@ -22,8 +21,7 @@ export const dreamApi = {
     const prisma = createPrismaClient(c.env.DB);
     try {
       // 1) 기본 언어는 내부 기준 ko로 생성(내용 생성/중복 검사용)
-      const geminiApiKey = await getSecret(c.env.GOOGLE_GEMINI_FREE_APIKEY);
-      const base = await generateDreamWithAi(geminiApiKey, "ko", title, c.env);
+      const base = await generateDreamWithAi(c.env, "ko", title);
 
       // 2) 마크다운 검증
       const v = validateMarkdown(base.contentMarkdown);
@@ -60,7 +58,7 @@ export const dreamApi = {
       for (const lng of normalizedLanguages) {
         let item = base;
         if (lng !== "ko") {
-          item = await translateDreamWithAi(geminiApiKey, base, lng, c.env);
+          item = await translateDreamWithAi(c.env, base, lng);
         }
         // 언어별 저장
         await prisma.dreamTranslation.create({

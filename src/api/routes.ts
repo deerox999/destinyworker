@@ -37,6 +37,10 @@ type AppEnv = {
     GOOGLE_CLIENT_SECRET: SecretsStoreSecret;
     GOOGLE_GEMINI_API_KEY: SecretsStoreSecret;
     GOOGLE_GEMINI_FREE_APIKEY: SecretsStoreSecret;
+    CLOUDFLARE_AI_TOKEN: string;
+    CLOUDFLARE_ACCOUNT_ID: string;
+    AI_GATEWAY_ID: string;
+    AI_GATEWAY_WEBHOOK_URL: string;
     NICE_CLIENT_KEY: SecretsStoreSecret;
     NICE_SECRET_KEY: SecretsStoreSecret;
     EMAIL: SendEmail;
@@ -135,12 +139,16 @@ export function createAppRouter(): OpenAPIHono<AppEnv> {
       const prisma = createPrismaClient(c.env.DB);
       const started = c.get("reqStartedAtMs");
       const durationMs = typeof started === "number" ? Date.now() - started : undefined;
+      const requestUrl = new URL(c.req.url);
+      if (requestUrl.pathname === "/api/ai/gateway/webhook") {
+        requestUrl.searchParams.delete("token");
+      }
       const ip = c.req.header("cf-connecting-ip") ?? c.req.header("x-forwarded-for") ?? undefined;
       const userAgent = c.req.header("user-agent") ?? undefined;
       const status = (err as any)?.status ?? 500;
       await logApi(prisma as any, {
         method: c.req.method,
-        url: c.req.url,
+        url: requestUrl.toString(),
         statusCode: status,
         durationMs,
         user: c.get("user"),

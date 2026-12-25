@@ -1,10 +1,10 @@
 import { Context } from "hono";
-import { GoogleGenAI } from "@google/genai";
+import { generateGeminiContent } from "./aiGateway";
 import { logUsageMetadata, SERVER_MODEL_CONFIG } from "./utils";
 import { buildDailyFortunePrompts } from "./prompt/dailyFortunePrompt";
 import { calculateDailyFortuneScores } from "./prompt/dailyFortuneCalculator";
 import { addPoints, 포인트정책 } from "../../../common/paymentUtils";
-import { getSecret, getUserFromToken } from "../../../common/utils";
+import { getUserFromToken } from "../../../common/utils";
 interface DailyFortuneRequest {
   sajuData: any;
   options?: {
@@ -32,8 +32,6 @@ export async function DailyFortune(c: Context): Promise<Response> {
       language: i18n,
       timezone,
     });
-
-    const ai = new GoogleGenAI({ apiKey: await getSecret(c.env.GOOGLE_GEMINI_FREE_APIKEY) });
 
     // 프론트가 전달한 sajuData를 그대로 사용하되, 길이 검증만 수행
     const MAX_SAJU_JSON_LENGTH = 4000; // 20줄 내외 가이드 기준 약간 여유
@@ -173,7 +171,7 @@ export async function DailyFortune(c: Context): Promise<Response> {
     } as any;
 
     // console.log("payload : ", payload)
-    const resp = await ai.models.generateContent(payload);
+    const resp = await generateGeminiContent(c.env, payload);
     // 사용량(토큰 등) 메타데이터 로깅
     logUsageMetadata(c.env, resp);
     const text = resp.text as unknown as string;

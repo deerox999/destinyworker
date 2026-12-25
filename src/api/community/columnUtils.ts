@@ -1,10 +1,10 @@
-import { GoogleGenAI } from "@google/genai";
 import {
   buildColumnSystemPrompt,
   buildColumnUserPrompt,
   buildTitleOnlyPrompt,
   ColumnLevel,
 } from "../saju/ai/prompt/sajuColumnPrompt";
+import { generateGeminiContent } from "../saju/ai/aiGateway";
 import { SERVER_MODEL_CONFIG, logUsageMetadata } from "../saju/ai/utils";
 
 export const FIXED_BOARD_ID = 2;
@@ -96,13 +96,12 @@ export function normalizeTitle(title: string): string {
 }
 
 export async function generateTitleIfNeeded(
-  apiKey: string,
+  env: any,
   level: ColumnLevel,
   existingTitles: string[],
   givenTitle?: string
 ): Promise<string> {
   if (givenTitle && givenTitle.trim().length > 0) return normalizeTitle(givenTitle);
-  const ai = new GoogleGenAI({ apiKey });
   const sys = "당신은 제목만 반환하는 에디터입니다.";
   const user = buildTitleOnlyPrompt(level, undefined, existingTitles);
   const titlePayload = {
@@ -111,8 +110,8 @@ export async function generateTitleIfNeeded(
     contents: [{ role: "user", parts: [{ text: user }] }],
     generationConfig: { temperature: 0.6, maxOutputTokens: 256 },
   } as any;
-  const resp: any = await ai.models.generateContent(titlePayload);
-  // 사용량 메타데이터 로깅은 호출자 책임으로 두려면 env 필요. 여기서는 스킵
+  const resp = await generateGeminiContent(env, titlePayload);
+  logUsageMetadata(env, resp);
   const cand = (resp as any)?.candidates?.[0];
   const parts = cand?.content?.parts || [];
   const textJoined = parts
@@ -125,14 +124,12 @@ export async function generateTitleIfNeeded(
 }
 
 export async function generateColumnHtml(
-  apiKey: string,
+  env: any,
   level: ColumnLevel,
   language: string,
   cleanTitle: string,
-  existingTitles: string[],
-  envForLogging?: any
+  existingTitles: string[]
 ): Promise<string> {
-  const ai = new GoogleGenAI({ apiKey });
   const systemPrompt = buildColumnSystemPrompt(level, language);
   const userPrompt = buildColumnUserPrompt(
     {
@@ -150,10 +147,8 @@ export async function generateColumnHtml(
     contents: [{ role: "user", parts: [{ text: userPrompt }] }],
     generationConfig: { temperature: 0.4, maxOutputTokens: 8192 },
   } as any;
-  const gen: any = await ai.models.generateContent(contentPayload);
-  if (envForLogging) {
-    try { logUsageMetadata(envForLogging, gen); } catch {}
-  }
+  const gen: any = await generateGeminiContent(env, contentPayload);
+  logUsageMetadata(env, gen);
   try {
     const cand = (gen as any)?.candidates?.[0];
     const parts = cand?.content?.parts || [];

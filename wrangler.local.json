@@ -68,7 +68,9 @@
   "vars": {
     "ENVIRONMENT": "development",
     "R2_BUCKET_NAME": "destiny",
-    "R2_PUBLIC_URL": "https://r2.youram.me"
+    "R2_PUBLIC_URL": "https://r2.youram.me",
+    "CLOUDFLARE_ACCOUNT_ID": "493b28b90c1f7fca117258c75b2a5c2d",
+    "AI_GATEWAY_ID": "destiny"
   },
   "secrets_store_secrets": [
     {

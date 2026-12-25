@@ -517,17 +517,27 @@ export async function refundPoints(
   userId: number,
   amount: number,
   description: string,
-  reference?: string,
+  reference: string,
   analysisId?: number
 ): Promise<{ success: boolean; message: string; newPoints?: number }> {
-  return await addPoints(
+  if (!reference) {
+    return { success: false, message: "포인트 환불 참조값이 필요합니다." };
+  }
+
+  const result = await addPointsIdempotent(
     db,
     userId,
     amount,
     description,
-    reference,
+    `${reference}:refund`,
     analysisId
   );
+
+  if (!result.success) {
+    console.error("[refundPoints] 포인트 환불 처리 실패:", result.message);
+  }
+
+  return result;
 }
 
 /**

@@ -389,7 +389,7 @@ export async function AnalysisSaju(c: Context): Promise<Response> {
         user.id,
         pointsCost,
         `사주 분석 작업 제출 실패로 인한 포인트 환불 (${type})`,
-        `analysis_saju_${type}_refund_${Date.now()}`
+        reference
       );
 
       return c.json(

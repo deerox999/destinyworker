@@ -1,4 +1,4 @@
-import { GoogleGenAI } from "@google/genai";
+import { generateGeminiContent } from "../saju/ai/aiGateway";
 import { SERVER_MODEL_CONFIG, logUsageMetadata } from "../saju/ai/utils";
 
 export type GeneratedDream = {
@@ -113,8 +113,7 @@ function extractJson(text: string): any {
   }
 }
 
-export async function generateDreamWithAi(apiKey: string, language: string, title?: string, env?: any): Promise<GeneratedDream> {
-  const ai = new GoogleGenAI({ apiKey });
+export async function generateDreamWithAi(env: any, language: string, title?: string): Promise<GeneratedDream> {
   const sys = { parts: [{ text: "너는 전문 꿈해몽 작가다. 요청 언어로만 응답한다." }] } as any;
   const prompt = buildGenerationPrompt(language, title);
   const payload = {
@@ -123,8 +122,8 @@ export async function generateDreamWithAi(apiKey: string, language: string, titl
     contents: [{ role: "user", parts: [{ text: prompt }] }],
     generationConfig: { temperature: 0.6, maxOutputTokens: 2048 },
   } as any;
-  const resp: any = await ai.models.generateContent(payload);
-  if (env) logUsageMetadata(env, resp);
+  const resp: any = await generateGeminiContent(env, payload);
+  logUsageMetadata(env, resp);
 
   const cand = (resp as any)?.candidates?.[0];
   const parts = cand?.content?.parts || [];
@@ -173,8 +172,7 @@ function buildGenerationPrompt(language: string, title?: string): string {
   ].join("\n");
 }
 
-export async function translateDreamWithAi(apiKey: string, from: GeneratedDream, targetLanguage: string, env?: any): Promise<GeneratedDream> {
-  const ai = new GoogleGenAI({ apiKey });
+export async function translateDreamWithAi(env: any, from: GeneratedDream, targetLanguage: string): Promise<GeneratedDream> {
   const sys = { parts: [{ text: "너는 정확한 번역가다. 원문의 의미와 마크다운 구조를 유지한다." }] } as any;
   const prompt = buildTranslationPrompt(from, targetLanguage);
   const payload = {
@@ -183,8 +181,8 @@ export async function translateDreamWithAi(apiKey: string, from: GeneratedDream,
     contents: [{ role: "user", parts: [{ text: prompt }] }],
     generationConfig: { temperature: 0.4, maxOutputTokens: 2048 },
   } as any;
-  const resp: any = await ai.models.generateContent(payload);
-  if (env) logUsageMetadata(env, resp);
+  const resp: any = await generateGeminiContent(env, payload);
+  logUsageMetadata(env, resp);
 
   const cand = (resp as any)?.candidates?.[0];
   const parts = cand?.content?.parts || [];

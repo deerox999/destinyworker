@@ -4,7 +4,7 @@ D1 데이터베이스 변경
 새 마이그레이션은 `prisma/d1-migrations/`에 순번과 설명을 붙인 SQL 파일로 추가합니다.
 예: `0002_add_profile_nickname.sql`
 마이그레이션 SQL에는 스키마 변경과 필요한 데이터 이관을 함께 작성합니다.
-테이블 이름은 [DB 스키마 정책](../.vscode/ai/policy/database-schema.md)의 계층 규칙을 따릅니다.
+테이블 이름은 [DB 스키마 정책](../../destiny-ai/policy/be/database-schema.md)의 계층 규칙을 따릅니다.
 Prisma 오류의 `main.TableName`에서 `main`은 SQLite 기본 스키마 이름이며, D1 이름이 아닙니다.
 원격 DB 이름은 `wrangler.toml`의 `database_name = "destiny"`로 유지하고, 로컬은
 `wrangler.local.json`의 `database_name = "destiny-local"`을 사용합니다.

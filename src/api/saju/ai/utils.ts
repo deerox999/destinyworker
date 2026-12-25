@@ -1,6 +1,6 @@
 import { createPrismaClient } from "../../../common/prismaUtils";
-import { GoogleGenAI } from "@google/genai";
-import { getSecret, supportedLanguages } from "../../../common/utils";
+import { supportedLanguages } from "../../../common/utils";
+import { generateGeminiContent } from "./aiGateway";
 
 // 공통 모델 설정
 export const SERVER_MODEL_CONFIG = {
@@ -12,7 +12,7 @@ export const SERVER_MODEL_CONFIG = {
     maxOutputTokens: 39999,
   },
   geminiModel: "gemini-3.8-flash", // "gemini-3.5-flash", 개비쌈
-  proModel: "gemini-2.5-pro", // "gemini-3.5-pro", 개비쌈
+  proModel: "gemini-helium",
   // 안전 설정 (고정값)
   safetySettings: [
     {
@@ -86,18 +86,19 @@ export interface AnalysisJob {
     languageCode: string;
   };
   createdAt: string;
+  aiStartedAt?: string;
   status: "pending" | "processing" | "completed" | "failed";
   result?: any;
   error?: string;
   analysisId?: number;
-  // 품질 미달 시 1회 재시도 제어용 시도 횟수
-  retryAttempt?: number;
   // 재질문 모드 여부
   followUpMode?: boolean;
   // 최초 요청 options 원본(JSON 문자열)
   optionsJson?: string;
   // 재질문 시 기존 타이틀 전달용
   previousTitle?: string;
+  gatewayWebhookToken?: string;
+  gatewayRunId?: string;
 }
 
 /**
@@ -227,7 +228,6 @@ export async function ensureCelebrityTranslation(
         (input as any)[k] = (baseKo as any)[k] || "";
       });
 
-      const ai = new GoogleGenAI({ apiKey: await getSecret(env.GOOGLE_GEMINI_FREE_APIKEY) });
       const payload: any = {
         model: SERVER_MODEL_CONFIG.geminiModel,
         systemInstruction: {
@@ -260,7 +260,7 @@ export async function ensureCelebrityTranslation(
         safetySettings: SERVER_MODEL_CONFIG.safetySettings,
       };
 
-      const resp = await ai.models.generateContent(payload);
+      const resp = await generateGeminiContent(env, payload);
       logUsageMetadata(env, resp);
 
       const raw = (resp as any)?.text as string;
@@ -431,7 +431,8 @@ export async function updateSajuAnalysis(
   analysisCompletedAt: Date,
   env: any,
   usageMetadata?: any,
-  chartJson?: string | null
+  chartJson?: string | null,
+  optionsJson?: string
 ): Promise<{ success: boolean; analysisId?: number; error?: string }> {
   const prisma = createPrismaClient(env.DB);
   try {
@@ -448,6 +449,9 @@ export async function updateSajuAnalysis(
     // 차트 JSON이 있으면 저장
     if (typeof chartJson === "string") {
       updateData.chartJson = chartJson;
+    }
+    if (typeof optionsJson === "string") {
+      updateData.optionsJson = optionsJson;
     }
 
     const analysis = await prisma.sajuAnalysis.update({

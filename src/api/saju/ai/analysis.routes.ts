@@ -420,11 +420,41 @@ export function createAnalysisRouter(
     method: "post",
     path: "/analysis/face-palm",
     summary: "프로필 관상/손금 이미지 분석",
-    description: "프로필에 업로드된 관상 또는 손금 이미지를 AI로 분석하고 결과를 저장합니다.",
+    description: "프로필 이미지 분석 job을 등록하고 jobId를 반환합니다. 완료 결과는 분석 상태 API로 조회합니다.",
     tags: ["AI - 사주 분석"],
     security: [{ BearerAuth: [] }],
+    request: {
+      body: {
+        content: {
+          "application/json": {
+            schema: z.object({
+              profileId: z.number().int().positive(),
+              kind: z.enum(["palmistry", "physiognomy"]),
+              i18n: z.string().optional(),
+              timezone: z.string().optional(),
+            }),
+          },
+        },
+      },
+    },
     responses: {
-      200: { description: "분석 성공" },
+      202: {
+        description: "분석 job 등록 성공",
+        content: {
+          "application/json": {
+            schema: z.object({
+              success: z.boolean(),
+              jobId: z.string(),
+              status: z.string(),
+              points: z.object({
+                deducted: z.number(),
+                remaining: z.number().nullable(),
+                message: z.string().nullable(),
+              }),
+            }),
+          },
+        },
+      },
       400: { description: "잘못된 요청 또는 업로드된 이미지 없음" },
       401: { description: "인증 실패" },
       402: { description: "포인트 부족" },

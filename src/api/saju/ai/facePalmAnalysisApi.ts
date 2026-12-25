@@ -1,14 +1,12 @@
-import { GoogleGenAI } from "@google/genai";
 import { Context } from "hono";
 import {
   getAnalysisBasePrice,
   refundPoints,
-  updatePointTransactionAnalysisId,
   usePoints,
 } from "../../../common/paymentUtils";
 import { createPrismaClient } from "../../../common/prismaUtils";
-import { getSecret, getUserFromToken, toUTC } from "../../../common/utils";
-import { SERVER_MODEL_CONFIG, logUsageMetadata } from "./utils";
+import { getUserFromToken, toUTC } from "../../../common/utils";
+import { SERVER_MODEL_CONFIG } from "./utils";
 
 type FacePalmKind = "palmistry" | "physiognomy";
 
@@ -212,6 +210,8 @@ function formatAnalysisResponse(record: any) {
     type: record.type,
     title: record.title,
     aiResponse: record.aiResponse,
+    status: options?.jobStatus || (record.analysisCompletedAt ? "completed" : "processing"),
+    jobId: options?.jobId ?? null,
     modelUsed: record.modelUsed,
     pointsSpent: record.pointsSpent,
     isFavorite: record.isFavorite,
@@ -406,12 +406,9 @@ export async function analyzeFacePalm(c: Context): Promise<Response> {
     }
     pointsDeducted = true;
 
-    const analysisStartedAt = new Date();
-    const apiKey = await getSecret(c.env.GOOGLE_GEMINI_FREE_APIKEY);
-    const ai = new GoogleGenAI({ apiKey });
+    const jobId = `job_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
     const model = SERVER_MODEL_CONFIG.geminiModel;
-
-    const response = await ai.models.generateContent({
+    const gatewayInput = {
       model,
       systemInstruction: { parts: [{ text: systemPrompt }] },
       contents: [
@@ -433,35 +430,24 @@ export async function analyzeFacePalm(c: Context): Promise<Response> {
         maxOutputTokens: 8192,
       },
       safetySettings: SERVER_MODEL_CONFIG.safetySettings,
-    } as any);
-
-    logUsageMetadata(c.env, response);
-
-    const aiResponse = ((response as any)?.text || "").trim();
-    if (!aiResponse) {
-      throw new Error("AI 분석 응답이 비어 있습니다.");
-    }
-
-    const analysisCompletedAt = new Date();
-    const usageMetadata =
-      (response as any)?.response?.usageMetadata ?? (response as any)?.usageMetadata ?? null;
-
-    const sajuDataSnapshot = [
-      {
-        name: profile.name,
-        year: profile.year,
-        month: profile.month,
-        day: profile.day,
-        hour: profile.hour || undefined,
-        minute: profile.minute || undefined,
-        gender: profile.gender,
-        calendar: profile.calendar,
-        city: profile.city || undefined,
-        country: profile.country || undefined,
-        calculationMethod: profile.calculationMethod || undefined,
-        userId: user.id,
+    } as any;
+    const sajuDataSnapshot = [{
+      정보: {
+        생년월일: {
+          name: profile.name,
+          year: profile.year,
+          month: profile.month,
+          day: profile.day,
+          hour: profile.hour || undefined,
+          minute: profile.minute || undefined,
+          gender: profile.gender,
+          calendar: profile.calendar,
+          city: profile.city || undefined,
+          country: profile.country || undefined,
+          calculationMethod: profile.calculationMethod || undefined,
+        },
       },
-    ];
+    }];
 
     const options = {
       profileId: profile.id,
@@ -469,50 +455,78 @@ export async function analyzeFacePalm(c: Context): Promise<Response> {
       imageUrl,
       i18n,
       timezone,
+      jobId,
     };
-
-    const title = `[${analysisType}] ${profile.name}`;
-
-    const savePrisma = createPrismaClient(c.env.DB);
-    let saved: any;
+    const objectId = c.env.SAJU_ANALYSIS_WORKER.idFromName(`user_${user.id}_${jobId}`);
+    const stub = c.env.SAJU_ANALYSIS_WORKER.get(objectId);
+    let registrationError: unknown;
+    let registered = false;
     try {
-      saved = await savePrisma.sajuAnalysis.create({
-        data: {
+      const enqueueResponse = await stub.fetch("https://saju-analysis-worker/jobs/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
           userId: user.id,
           analysisType,
           type: kind,
-          title,
-          sajuData: JSON.stringify(sajuDataSnapshot),
-          userPrompt,
-          systemPrompt,
-          aiResponse,
-          modelUsed: model,
-          pointsSpent: pointsCost,
+          pointsCost,
+          reference,
           i18n,
           timezone,
-          usageMetadata: usageMetadata ? JSON.stringify(usageMetadata) : null,
-          optionsJson: JSON.stringify(options),
-          analysisStartedAt,
-          analysisCompletedAt,
-        } as any,
+          userPrompt,
+          systemPrompt,
+          sajuData: sajuDataSnapshot,
+          model,
+          optionsJson: JSON.stringify({ ...options, jobStatus: "processing" }),
+          jobId,
+          gatewayInput,
+        }),
       });
-    } finally {
-      await savePrisma.$disconnect();
+      const enqueueResult = await enqueueResponse.json() as any;
+      if (enqueueResponse.ok && enqueueResult?.success && enqueueResult.jobId === jobId) {
+        registered = true;
+      } else {
+        registrationError = new Error(enqueueResult?.error || "분석 작업을 등록하지 못했습니다.");
+      }
+    } catch (error) {
+      registrationError = error;
     }
 
-    await updatePointTransactionAnalysisId(c.env.DB, user.id, reference, saved.id);
+    if (!registered) {
+      try {
+        const statusResponse = await stub.fetch(
+          `https://saju-analysis-worker/jobs/status?jobId=${encodeURIComponent(jobId)}`
+        );
+        const statusResult = await statusResponse.json() as any;
+        registered =
+          statusResponse.ok &&
+          statusResult?.success === true &&
+          statusResult.jobId === jobId;
+      } catch (statusError) {
+        console.error("[FacePalm] Unable to confirm job registration", {
+          jobId,
+          error: statusError instanceof Error ? statusError.message : "Unknown error",
+        });
+      }
+    }
+    if (!registered) {
+      throw registrationError instanceof Error
+        ? registrationError
+        : new Error("분석 작업을 등록하지 못했습니다.");
+    }
 
     return c.json(
       {
         success: true,
-        analysis: formatAnalysisResponse(saved),
+        jobId,
+        status: "pending",
         points: {
           deducted: pointsCost,
           remaining: pointResult.remainingPoints ?? null,
           message: pointResult.message ?? null,
         },
       },
-      200
+      202
     );
   } catch (error) {
     console.error("관상/손금 분석 API 오류:", error);
@@ -523,7 +537,7 @@ export async function analyzeFacePalm(c: Context): Promise<Response> {
           user.id,
           pointsCost,
           `${kind === "palmistry" ? "손금" : "관상"} 분석 실패로 인한 포인트 환불`,
-          `${reference}_refund_${Date.now()}`
+          reference
         );
       } catch (refundError) {
         console.error("관상/손금 포인트 환불 오류:", refundError);
