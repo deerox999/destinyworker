@@ -32,8 +32,7 @@ async function requestAiGateway(
     throw new Error("AI Gateway token, account ID 또는 gateway ID 설정이 없습니다.");
   }
 
-  const input = { ...payload };
-  delete input.model;
+  const { model, ...input } = payload;
   const requestOptions = {
     ...options,
     extraHeaders: {
@@ -53,7 +52,7 @@ async function requestAiGateway(
         "cf-aig-collect-log-payload": "false",
       },
       body: JSON.stringify({
-        model: getGatewayModel(payload.model),
+        model: getGatewayModel(model),
         input,
         options: requestOptions,
       }),

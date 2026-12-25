@@ -498,12 +498,18 @@ export class SajuAnalysisWorker implements DurableObject {
           await ensureCelebrityTranslation(this.env, celebrityId, languageCode);
 
           // aiResponse 업데이트(보장된 레코드 기준)
-          const target = await prisma.celebrityTranslation.findFirst({
-            where: { celebrityId, languageCode },
+          const profile = await prisma.sajuProfile.findFirst({
+            where: { slug: celebrityId, isCelebrity: true },
             select: { id: true },
           });
+          const target = profile
+            ? await prisma.sajuProfileTranslation.findFirst({
+            where: { profileId: profile.id, languageCode },
+            select: { id: true },
+          })
+            : null;
           if (target) {
-            await prisma.celebrityTranslation.update({
+            await prisma.sajuProfileTranslation.update({
               where: { id: target.id },
               data: { aiResponse: fullResponse },
             });

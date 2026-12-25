@@ -257,12 +257,12 @@ export async function getUserProfiles(
     // 해당 사용자의 사주 프로필 조회 + 전체 개수
     const [profiles, totalItems] = await Promise.all([
       prisma.sajuProfile.findMany({
-        where: { userId },
+        where: { userId, isCelebrity: false },
         orderBy: { updatedAt: "desc" },
         take,
         skip,
       }),
-      prisma.sajuProfile.count({ where: { userId } }),
+      prisma.sajuProfile.count({ where: { userId, isCelebrity: false } }),
     ]);
 
     await prisma.$disconnect();
@@ -323,7 +323,7 @@ export async function getAdminStats(
     // 전체 통계 조회
     const [totalUsers, totalProfiles, adminUsers] = await Promise.all([
       prisma.user.count(),
-      prisma.sajuProfile.count(),
+      prisma.sajuProfile.count({ where: { isCelebrity: false } }),
       prisma.user.count({ where: { role: "admin" } }),
     ]);
 

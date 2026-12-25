@@ -83,18 +83,13 @@ export const TranslationSchema = z
 export const CelebritySchema = z
   .object({
     id: z.string().openapi({ example: "iu" }),
-    birthYear: z.number().int().openapi({ example: 1993 }),
-    birthMonth: z.number().int().openapi({ example: 5 }),
-    birthDay: z.number().int().openapi({ example: 16 }),
-    birthHour: z.number().int().nullable().optional().openapi({ example: 10 }),
-    birthMinute: z
-      .number()
-      .int()
-      .nullable()
-      .optional()
-      .openapi({ example: 30 }),
-    calendar: z.enum(["SOLAR", "LUNAR"]).openapi({ example: "SOLAR" }),
-    gender: z.enum(["MALE", "FEMALE"]).openapi({ example: "FEMALE" }),
+    year: z.string().openapi({ example: "1993" }),
+    month: z.string().openapi({ example: "05" }),
+    day: z.string().openapi({ example: "16" }),
+    hour: z.string().nullable().optional().openapi({ example: "10" }),
+    minute: z.string().nullable().optional().openapi({ example: "30" }),
+    calendar: z.enum(["양력", "음력"]).openapi({ example: "양력" }),
+    gender: z.enum(["남자", "여자"]).openapi({ example: "여자" }),
     country: z.string().nullable().optional().openapi({ description: "국가", example: "한국" }),
     city: z.string().nullable().optional().openapi({ description: "도시", example: "서울" }),
     calculationMethod: z.string().nullable().optional().openapi({ description: "계산 방법", example: "일반" }),
@@ -144,7 +139,7 @@ export const CelebrityBaseSchema = z
   .object({
     id: z.string().openapi({ example: "iu" }),
     name: z.string().openapi({ example: "아이유" }),
-    gender: z.string().openapi({ example: "FEMALE" }),
+    gender: z.enum(["남자", "여자"]).openapi({ example: "여자" }),
     occupation: z.string().openapi({ example: "가수" }),
     description: z.string().openapi({ example: "대한민국의 가수 겸 배우" }),
     imageUrl: z
@@ -152,10 +147,10 @@ export const CelebrityBaseSchema = z
       .url()
       .nullable()
       .openapi({ example: "https://example.com/iu.jpg" }),
-    birthYear: z.number().int().openapi({ example: 1993 }),
-    birthMonth: z.number().int().openapi({ example: 5 }),
-    birthDay: z.number().int().openapi({ example: 16 }),
-    calendar: z.string().openapi({ example: "SOLAR" }),
+    year: z.string().openapi({ example: "1993" }),
+    month: z.string().openapi({ example: "05" }),
+    day: z.string().openapi({ example: "16" }),
+    calendar: z.enum(["양력", "음력"]).openapi({ example: "양력" }),
   })
   .openapi({ type: "object" });
 

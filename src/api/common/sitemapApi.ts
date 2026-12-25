@@ -54,8 +54,9 @@ export function createSitemapRouter(): OpenAPIHono {
       const prisma = createPrismaClient(c.env.DB);
 
       const [celebrities, posts] = await Promise.all([
-        prisma.celebrity.findMany({
-          select: { id: true, createdAt: true, updatedAt: true },
+        prisma.sajuProfile.findMany({
+          where: { isCelebrity: true },
+          select: { slug: true, createdAt: true, updatedAt: true },
         }),
         prisma.post.findMany({
           where: {
@@ -75,7 +76,7 @@ export function createSitemapRouter(): OpenAPIHono {
       const generatedAt = new Date().toISOString();
 
       const celebrityItems = celebrities.map((cItem) => ({
-        id: cItem.id,
+        id: cItem.slug,
         lastModified: (cItem.updatedAt ?? cItem.createdAt).toISOString(),
       }));
 

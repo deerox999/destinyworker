@@ -6,6 +6,19 @@ import {
 import { createPrismaClient, isAdmin } from "../../../common/prismaUtils";
 import { ensureCelebrityTranslationsForAllNonKo } from "../../saju/ai/utils";
 
+async function ensureCelebrityTranslationsBestEffort(
+  env: any,
+  celebrityId: string
+): Promise<{ created: number; updated: number; warning?: string }> {
+  try {
+    return await ensureCelebrityTranslationsForAllNonKo(env, celebrityId);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "알 수 없는 번역 오류";
+    console.error(`[Celebrity] 번역 보장 실패 (${celebrityId}):`, message);
+    return { created: 0, updated: 0, warning: message };
+  }
+}
+
 // [Admin] 유명인물 대량 생성
 export async function createCelebritiesBatch(c: Context): Promise<Response> {
   try {
@@ -29,9 +42,9 @@ export async function createCelebritiesBatch(c: Context): Promise<Response> {
     celebrities.forEach((celebrity, index) => {
       const {
         id,
-        birthYear,
-        birthMonth,
-        birthDay,
+        year,
+        month,
+        day,
         calendar,
         gender,
         translations,
@@ -39,9 +52,9 @@ export async function createCelebritiesBatch(c: Context): Promise<Response> {
 
       if (
         !id ||
-        !birthYear ||
-        !birthMonth ||
-        !birthDay ||
+        !year ||
+        !month ||
+        !day ||
         !calendar ||
         !gender ||
         !translations?.length
@@ -54,15 +67,13 @@ export async function createCelebritiesBatch(c: Context): Promise<Response> {
 
       validCelebrities.push({
         id,
-        birthYear: parseInt(birthYear),
-        birthMonth: parseInt(birthMonth),
-        birthDay: parseInt(birthDay),
-        birthHour: celebrity.birthHour ? parseInt(celebrity.birthHour) : null,
-        birthMinute: celebrity.birthMinute
-          ? parseInt(celebrity.birthMinute)
-          : null,
-        calendar, // "SOLAR" | "LUNAR"
-        gender, // "MALE" | "FEMALE"
+        year: String(year).padStart(4, "0"),
+        month: String(month).padStart(2, "0"),
+        day: String(day).padStart(2, "0"),
+        hour: celebrity.hour ? String(celebrity.hour).padStart(2, "0") : null,
+        minute: celebrity.minute ? String(celebrity.minute).padStart(2, "0") : null,
+        calendar,
+        gender,
         country: celebrity.country ?? null,
         city: celebrity.city ?? null,
         calculationMethod: celebrity.calculationMethod ?? null,
@@ -95,17 +106,42 @@ export async function createCelebritiesBatch(c: Context): Promise<Response> {
     const prisma = createPrismaClient(c.env.DB);
 
     try {
-      // 대량 생성을 위한 트랜잭션
-      await prisma.$transaction([
-        // 1. 모든 Celebrity 생성
-        prisma.celebrity.createMany({
-          data: validCelebrities,
-        }),
-        // 2. 모든 Translation 생성
-        prisma.celebrityTranslation.createMany({
-          data: allTranslations,
-        }),
-      ]);
+      for (const celebrity of validCelebrities) {
+        const profile = await prisma.sajuProfile.create({
+          data: {
+            userId: null,
+            slug: celebrity.id,
+            isCelebrity: true,
+            name: allTranslations.find((translation) =>
+              translation.celebrityId === celebrity.id &&
+              translation.languageCode === "ko"
+            )?.name || celebrity.id,
+            year: celebrity.year,
+            month: celebrity.month,
+            day: celebrity.day,
+            hour: celebrity.hour,
+            minute: celebrity.minute,
+            calendar: celebrity.calendar,
+            gender: celebrity.gender,
+            country: celebrity.country,
+            city: celebrity.city,
+            calculationMethod: celebrity.calculationMethod,
+            imageUrl: celebrity.imageUrl,
+          },
+        });
+        await prisma.sajuProfileTranslation.createMany({
+          data: allTranslations
+            .filter((translation) => translation.celebrityId === celebrity.id)
+            .map((translation) => ({
+              profileId: profile.id,
+              languageCode: translation.languageCode,
+              name: translation.name,
+              occupation: translation.occupation,
+              description: translation.description,
+              aiResponse: translation.aiResponse,
+            })),
+        });
+      }
 
       await prisma.$disconnect();
 
@@ -113,7 +149,7 @@ export async function createCelebritiesBatch(c: Context): Promise<Response> {
       let createdTranslations = 0;
       let updatedTranslations = 0;
       for (const celeb of validCelebrities) {
-        const res = await ensureCelebrityTranslationsForAllNonKo(c.env, celeb.id);
+        const res = await ensureCelebrityTranslationsBestEffort(c.env, celeb.id);
         createdTranslations += res.created;
         updatedTranslations += res.updated;
       }
@@ -157,18 +193,18 @@ export async function createCelebrity(c: Context): Promise<Response> {
     // 필수 데이터 검증
     const {
       id,
-      birthYear,
-      birthMonth,
-      birthDay,
+      year,
+      month,
+      day,
       calendar,
       gender,
       translations,
     } = body;
     if (
       !id ||
-      !birthYear ||
-      !birthMonth ||
-      !birthDay ||
+      !year ||
+      !month ||
+      !day ||
       !calendar ||
       !gender ||
       !translations?.length
@@ -178,42 +214,40 @@ export async function createCelebrity(c: Context): Promise<Response> {
 
     const prisma = createPrismaClient(c.env.DB);
 
-    // batch transaction 사용
-    await prisma.$transaction([
-      // 1. Celebrity 생성
-      prisma.celebrity.create({
-        data: {
-          id,
-          birthYear: parseInt(birthYear),
-          birthMonth: parseInt(birthMonth),
-          birthDay: parseInt(birthDay),
-          birthHour: body.birthHour ? parseInt(body.birthHour) : null,
-          birthMinute: body.birthMinute ? parseInt(body.birthMinute) : null,
-          calendar, // "SOLAR" | "LUNAR"
-          gender, // "MALE" | "FEMALE"
-          country: body.country ?? null,
-          city: body.city ?? null,
-          calculationMethod: body.calculationMethod ?? null,
-          imageUrl: body.imageUrl,
-        },
-      }),
-      // 2. 다국어 정보(Translations) 생성
-      prisma.celebrityTranslation.createMany({
-        data: translations.map((t: any) => ({
-          celebrityId: id,
-          languageCode: t.languageCode,
-          name: t.name,
-          occupation: t.occupation,
-          description: t.description,
-          aiResponse: t.aiResponse || null,
-        })),
-      }),
-    ]);
+    const profile = await prisma.sajuProfile.create({
+      data: {
+        userId: null,
+        slug: id,
+        isCelebrity: true,
+        name: translations.find((translation: any) => translation.languageCode === "ko")?.name || id,
+        year: String(year).padStart(4, "0"),
+        month: String(month).padStart(2, "0"),
+        day: String(day).padStart(2, "0"),
+        hour: body.hour ? String(body.hour).padStart(2, "0") : null,
+        minute: body.minute ? String(body.minute).padStart(2, "0") : null,
+        calendar,
+        gender,
+        country: body.country ?? null,
+        city: body.city ?? null,
+        calculationMethod: body.calculationMethod ?? null,
+        imageUrl: body.imageUrl ?? null,
+      },
+    });
+    await prisma.sajuProfileTranslation.createMany({
+      data: translations.map((translation: any) => ({
+        profileId: profile.id,
+        languageCode: translation.languageCode,
+        name: translation.name,
+        occupation: translation.occupation,
+        description: translation.description,
+        aiResponse: translation.aiResponse || null,
+      })),
+    });
 
     await prisma.$disconnect();
 
     // 비한국어 번역 보장 처리
-    const translationResult = await ensureCelebrityTranslationsForAllNonKo(
+    const translationResult = await ensureCelebrityTranslationsBestEffort(
       c.env,
       id
     );
@@ -256,13 +290,22 @@ export async function updateCelebrity(c: Context): Promise<Response> {
 
     const transactionQueries: any[] = [];
 
-    // 1) Celebrity 기본 정보 업데이트: 허용된 필드만 선택적으로 반영(미전달 필드는 그대로 유지)
+    const profile = await prisma.sajuProfile.findFirst({
+      where: { slug: celebrityId, isCelebrity: true },
+      select: { id: true },
+    });
+    if (!profile) {
+      await prisma.$disconnect();
+      return c.json({ error: "유명인물을 찾을 수 없습니다." }, 404);
+    }
+
+    // 1) 사주 프로필 기본 정보 업데이트
     const allowedFields = [
-      "birthYear",
-      "birthMonth",
-      "birthDay",
-      "birthHour",
-      "birthMinute",
+      "year",
+      "month",
+      "day",
+      "hour",
+      "minute",
       "calendar",
       "gender",
       "country",
@@ -274,28 +317,19 @@ export async function updateCelebrity(c: Context): Promise<Response> {
     const updateData: any = {};
     for (const key of allowedFields) {
       if (rawCelebrityData[key] !== undefined) {
-        if (
-          key === "birthYear" ||
-          key === "birthMonth" ||
-          key === "birthDay" ||
-          key === "birthHour" ||
-          key === "birthMinute"
-        ) {
-          // 숫자 필드 변환 (null 허용)
-          updateData[key] =
-            rawCelebrityData[key] === null || rawCelebrityData[key] === ""
-              ? null
-              : parseInt(rawCelebrityData[key]);
-        } else {
-          updateData[key] = rawCelebrityData[key];
-        }
+        if (key === "year") updateData.year = rawCelebrityData[key] == null ? null : String(rawCelebrityData[key]).padStart(4, "0");
+        else if (key === "month") updateData.month = rawCelebrityData[key] == null ? null : String(rawCelebrityData[key]).padStart(2, "0");
+        else if (key === "day") updateData.day = rawCelebrityData[key] == null ? null : String(rawCelebrityData[key]).padStart(2, "0");
+        else if (key === "hour") updateData.hour = rawCelebrityData[key] == null ? null : String(rawCelebrityData[key]).padStart(2, "0");
+        else if (key === "minute") updateData.minute = rawCelebrityData[key] == null ? null : String(rawCelebrityData[key]).padStart(2, "0");
+        else updateData[key] = rawCelebrityData[key];
       }
     }
 
     if (Object.keys(updateData).length > 0) {
       transactionQueries.push(
-        prisma.celebrity.update({
-          where: { id: celebrityId },
+        prisma.sajuProfile.update({
+          where: { id: profile.id },
           data: updateData,
         })
       );
@@ -306,10 +340,10 @@ export async function updateCelebrity(c: Context): Promise<Response> {
       for (const t of translations) {
         if (!t?.languageCode) continue;
         transactionQueries.push(
-          prisma.celebrityTranslation.upsert({
+          prisma.sajuProfileTranslation.upsert({
             where: {
-              celebrityId_languageCode: {
-                celebrityId,
+              profileId_languageCode: {
+                profileId: profile.id,
                 languageCode: t.languageCode,
               },
             },
@@ -323,7 +357,7 @@ export async function updateCelebrity(c: Context): Promise<Response> {
                 : { aiResponse: t.aiResponse }),
             },
             create: {
-              celebrityId,
+              profileId: profile.id,
               languageCode: t.languageCode,
               name: t.name,
               occupation: t.occupation,
@@ -341,7 +375,7 @@ export async function updateCelebrity(c: Context): Promise<Response> {
 
     
     // 비한국어 번역 보장 처리
-    const translationResult = await ensureCelebrityTranslationsForAllNonKo(
+    const translationResult = await ensureCelebrityTranslationsBestEffort(
       c.env,
       celebrityId
     );
@@ -378,8 +412,16 @@ export async function deleteCelebrity(c: Context): Promise<Response> {
 
     const prisma = createPrismaClient(c.env.DB);
 
-    await prisma.celebrity.delete({
-      where: { id: celebrityId },
+    const profile = await prisma.sajuProfile.findFirst({
+      where: { slug: celebrityId, isCelebrity: true },
+      select: { id: true },
+    });
+    if (!profile) {
+      await prisma.$disconnect();
+      return c.json({ error: "유명인물을 찾을 수 없습니다." }, 404);
+    }
+    await prisma.sajuProfile.delete({
+      where: { id: profile.id },
     });
 
     await prisma.$disconnect();
@@ -418,26 +460,19 @@ export async function getCelebrities(c: Context): Promise<Response> {
     const language = (searchParams.get("language") || "").toLowerCase();
     const allowedLanguages = new Set(["ko", "en", "ja", "zh", "vi"]);
 
-    let where = {};
+    let where: any = { isCelebrity: true };
 
     if (id) {
-      where = {
-        id: {
-          equals: id,
-        },
-      };
-      await prisma.celebrity.update({
-        where: { id: id },
+      where = { isCelebrity: true, slug: { equals: id } };
+      await prisma.sajuProfile.updateMany({
+        where: { isCelebrity: true, slug: id },
         data: { viewCount: { increment: 1 } },
       });
     } else if (search) {
       where = {
+        isCelebrity: true,
         OR: [
-          {
-            id: {
-              equals: search,
-            },
-          },
+          { slug: { equals: search } },
           {
             translations: {
               some: {
@@ -465,6 +500,7 @@ export async function getCelebrities(c: Context): Promise<Response> {
       };
     }
 
+    const sortField = ["createdAt", "updatedAt", "viewCount"].includes(sort) ? sort : "createdAt";
     const queryOptions = {
       where,
       include: {
@@ -473,7 +509,7 @@ export async function getCelebrities(c: Context): Promise<Response> {
               where: { languageCode: { in: [language, "ko"] } },
               select: {
                 id: true,
-                celebrityId: true,
+                profileId: true,
                 languageCode: true,
                 name: true,
                 occupation: true,
@@ -484,7 +520,7 @@ export async function getCelebrities(c: Context): Promise<Response> {
           : {
               select: {
                 id: true,
-                celebrityId: true,
+                profileId: true,
                 languageCode: true,
                 name: true,
                 occupation: true,
@@ -494,20 +530,20 @@ export async function getCelebrities(c: Context): Promise<Response> {
             },
       },
       orderBy: {
-        [sort]: order,
+        [sortField]: order,
       },
       skip,
       take,
     };
 
-    const [celebrities, totalCount] = await Promise.all([
-      prisma.celebrity.findMany(queryOptions),
-      prisma.celebrity.count({ where }),
+    const [profiles, totalCount] = await Promise.all([
+      prisma.sajuProfile.findMany(queryOptions),
+      prisma.sajuProfile.count({ where }),
     ]);
     
     // 요청한 언어 번역이 없을 경우 ko 번역으로 폴백
     const normalizedCelebrities = allowedLanguages.has(language)
-      ? celebrities.map((celeb: any) => {
+      ? profiles.map((celeb: any) => {
           const translations = Array.isArray(celeb.translations)
             ? celeb.translations
             : [];
@@ -515,10 +551,11 @@ export async function getCelebrities(c: Context): Promise<Response> {
           const fallback = translations.find((t: any) => t.languageCode === "ko");
           return {
             ...celeb,
+            id: celeb.slug,
             translations: preferred ? [preferred] : fallback ? [fallback] : [],
           };
         })
-      : celebrities;
+      : profiles.map((celeb: any) => ({ ...celeb, id: celeb.slug }));
     
     await prisma.$disconnect();
 

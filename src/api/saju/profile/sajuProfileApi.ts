@@ -47,7 +47,7 @@ export async function getSajuProfiles(
 
     const prisma = createPrismaClient(c.env.DB);
     const profiles = await prisma.sajuProfile.findMany({
-      where: { userId: user.id },
+      where: { userId: user.id, isCelebrity: false },
       orderBy: [
         { groupName: "asc" },
         { sortOrder: "asc" },
@@ -153,7 +153,7 @@ export async function updateSajuProfile(
     // 소유권 확인
     const existing = await prisma.sajuProfile.findUnique({
       where: { id: profileId },
-      select: { userId: true },
+      select: { userId: true, isCelebrity: true },
     });
 
     if (!existing) {
@@ -161,7 +161,7 @@ export async function updateSajuProfile(
       return c.json({ error: "프로필을 찾을 수 없습니다." }, 404);
     }
 
-    if (existing.userId !== user.id) {
+    if (existing.isCelebrity || existing.userId !== user.id) {
       await prisma.$disconnect();
       return c.json({ error: "권한이 없습니다." }, 403);
     }
@@ -229,7 +229,8 @@ export async function deleteSajuProfiles(
     const userProfiles = await prisma.sajuProfile.findMany({
       where: {
         id: { in: ids },
-        userId: user.id
+        userId: user.id,
+        isCelebrity: false,
       },
       select: { id: true }
     });
@@ -328,7 +329,7 @@ export async function updateSajuProfilesBulk(
 
     // 소유한 프로필 조회 + 기존 그룹/정렬 정보 필요
     const ownProfiles = await prisma.sajuProfile.findMany({
-      where: { id: { in: ids }, userId: user.id },
+      where: { id: { in: ids }, userId: user.id, isCelebrity: false },
       select: { id: true, groupName: true, sortOrder: true },
     });
     const ownIds = new Set(ownProfiles.map((p) => p.id));
@@ -458,7 +459,7 @@ export async function updateSajuProfilesBulk(
       const maxByGroup = new Map<string | null, number>();
       for (const g of groupsNeedingAuto) {
         const maxItem = await prisma.sajuProfile.findFirst({
-          where: { userId: user.id, groupName: g },
+          where: { userId: user.id, isCelebrity: false, groupName: g },
           orderBy: { sortOrder: 'desc' },
           select: { sortOrder: true },
         });

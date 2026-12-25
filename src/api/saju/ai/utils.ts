@@ -198,9 +198,17 @@ export async function ensureCelebrityTranslation(
       return { created: false, updated: false, languageCode };
     }
 
+    const profile = await prisma.sajuProfile.findFirst({
+      where: { slug: celebrityId, isCelebrity: true },
+      select: { id: true },
+    });
+    if (!profile) {
+      return { created: false, updated: false, languageCode };
+    }
+
     // 한국어 원문 확보
-    const baseKo = await prisma.celebrityTranslation.findFirst({
-      where: { celebrityId, languageCode: "ko" },
+    const baseKo = await prisma.sajuProfileTranslation.findFirst({
+      where: { profileId: profile.id, languageCode: "ko" },
       select: { name: true, occupation: true, description: true },
     });
     if (!baseKo) {
@@ -208,8 +216,8 @@ export async function ensureCelebrityTranslation(
     }
 
     // 대상 언어 현재 상태
-    const existing = await prisma.celebrityTranslation.findFirst({
-      where: { celebrityId, languageCode },
+    const existing = await prisma.sajuProfileTranslation.findFirst({
+      where: { profileId: profile.id, languageCode },
       select: { id: true, name: true, occupation: true, description: true },
     });
 
@@ -284,9 +292,9 @@ export async function ensureCelebrityTranslation(
       }
 
       if (!existing) {
-        await prisma.celebrityTranslation.create({
+        await prisma.sajuProfileTranslation.create({
           data: {
-            celebrityId,
+            profileId: profile.id,
             languageCode,
             name: translated?.name ?? baseKo.name ?? "",
             occupation: translated?.occupation ?? baseKo.occupation ?? "",
@@ -301,7 +309,7 @@ export async function ensureCelebrityTranslation(
         if (isEmpty(existing.occupation) && translated?.occupation) updateData.occupation = translated.occupation;
         if (isEmpty(existing.description) && translated?.description) updateData.description = translated.description;
         if (Object.keys(updateData).length > 0) {
-          await prisma.celebrityTranslation.update({
+          await prisma.sajuProfileTranslation.update({
             where: { id: existing.id },
             data: updateData,
           });
