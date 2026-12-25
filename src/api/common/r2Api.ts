@@ -19,8 +19,6 @@ export const createR2Client = async (env: any): Promise<S3Client | null> => {
 
   // console.log('NICE_CLIENT_KEY',await getSecret(env.NICE_CLIENT_KEY))
   // console.log('NICE_SECRET_KEY',await getSecret(env.NICE_SECRET_KEY))
-  // console.log('BRAVE_API_KEY',await getSecret(env.BRAVE_API_KEY))
-
   const [authId, accessKeyId, secretAccessKey] = await Promise.all([
     getSecret(env.MASTER_API_AUTHID),
     getSecret(env.MASTER_API_ACCESSKEY),

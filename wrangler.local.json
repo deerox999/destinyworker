@@ -29,17 +29,6 @@
       "remote": true
     }
   ],
-  "ai": {
-    "binding": "AI",
-    "remote": true
-  },
-  "vectorize": [
-    {
-      "binding": "VECTORIZE_INDEX",
-      "index_name": "saju-index",
-      "remote": true
-    }
-  ],
   "r2_buckets": [
     {
       "binding": "DESTINY_R2",
@@ -110,11 +99,6 @@
       "binding": "NICE_SECRET_KEY",
       "store_id": "9aea31b0e5b24ffda2a17294171bef68",
       "secret_name": "NICE_SECRET_KEY"
-    },
-    {
-      "binding": "BRAVE_API_KEY",
-      "store_id": "9aea31b0e5b24ffda2a17294171bef68",
-      "secret_name": "BRAVE_API_KEY"
     },
     {
       "binding": "MASTER_API_ACCESSKEY",

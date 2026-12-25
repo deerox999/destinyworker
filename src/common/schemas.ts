@@ -174,39 +174,6 @@ export const SajuProfileIdParamSchema = z.object({
     }),
 });
 
-export const RagIdParamSchema = z
-  .object({
-    id: z.coerce
-      .number()
-      .int()
-      .positive()
-      .openapi({
-        param: {
-          name: "id",
-          in: "path",
-        },
-        description: "문서 ID",
-        example: 123,
-      }),
-  })
-  .openapi({ type: "object" });
-
-export const ConversationIdParamSchema = z
-  .object({
-    id: z
-      .string()
-      .uuid()
-      .openapi({
-        param: {
-          name: "id",
-          in: "path",
-        },
-        description: "대화 ID",
-        example: "a1b2c3d4-e5f6-7890-1234-567890abcdef",
-      }),
-  })
-  .openapi({ type: "object" });
-
 export const SuccessSchema = z
   .object({
     success: z.boolean().openapi({ example: true }),

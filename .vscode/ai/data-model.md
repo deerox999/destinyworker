@@ -8,7 +8,7 @@
 - `ApiLog`: 요청 메서드/URL/상태/시간 및 요청자·오류 관련 로그
 - `SajuProfile` Prisma 모델은 D1의 `User-Profile` 테이블에 저장: 출생 정보 및 추가 분석 정보, 그룹/정렬 정보
 - `SajuAnalysis` → `User-Saju-Analysis`: 분석 입력/결과, 옵션, 비용/모델 및 메타데이터
-- `ConversationHistory` → `User-Conversation-History`: RAG 대화 이력
+- `ConversationHistory` → `User-Conversation-History`: 기존 채팅 기록. 채팅 API 제거 후에도 기존 데이터는 보존
 - `PointTransaction` → `User-Point`, `Payment` → `User-Payment`: 포인트 원장과 결제 기록
 - `Celebrity`, `CelebrityTranslation` → `Celebrity-Translation`: 유명인 기본 정보와 언어별 콘텐츠
 - `Recommendation`: 추천 상품/콘텐츠 메타데이터

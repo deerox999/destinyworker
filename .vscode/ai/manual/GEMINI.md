@@ -4,8 +4,8 @@
 
 ### 1. 개요
 - **이름**: `destinyworker`
-- **설명**: Cloudflare Workers 기반 글로벌(다국어) 사주/운세/꿈해몽 서비스 백엔드. AI(Gemini) 기반 사주/궁합 분석, 대화형 RAG, 꿈해몽 생성, 사주 칼럼 자동 생성, 커뮤니티, 유명인 사주, 포인트/구독/나이스페이(Nicepay) 결제, 파일 업로드(R2), API 로깅 등을 제공합니다.
-- **플랫폼**: Cloudflare Workers (D1, KV, R2, Vectorize, Durable Objects, Cloudflare AI, Secrets Store, Cron Triggers)
+- **설명**: Cloudflare Workers 기반 글로벌(다국어) 사주/운세/꿈해몽 서비스 백엔드. AI(Gemini) 기반 사주/궁합 분석, 꿈해몽 생성, 사주 칼럼 자동 생성, 커뮤니티, 유명인 사주, 포인트/구독/나이스페이(Nicepay) 결제, 파일 업로드(R2), API 로깅 등을 제공합니다.
+- **플랫폼**: Cloudflare Workers (D1, KV, R2, Durable Objects, Secrets Store, Cron Triggers)
 - **문서**: `GET /openapi.json`, `GET /swagger`
 
 ### 2. 기술 스택
@@ -14,8 +14,7 @@
 - **DB**: Cloudflare D1 (Prisma `^6.14.0` + `@prisma/adapter-d1`, WASM 엔진)
 - **스토리지**: Cloudflare R2 (`@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner`)
 - **KV**: Cloudflare KV (뷰 캐시, 이메일 인증코드)
-- **벡터DB**: Cloudflare Vectorize (RAG 인덱스 `saju-index`)
-- **AI**: Google Gemini SDK (`@google/genai`), Cloudflare AI (임베딩)
+- **AI**: Google Gemini SDK (`@google/genai`)
 - **Durable Objects**:
   - `SajuAnalysisWorker`: 장시간 AI 사주 분석 비동기/스트리밍 처리 및 타임아웃/환불 관리
   - `ColumnWorker`: AI 사주 칼럼 비동기 생성 및 유사도/분량 검증
@@ -27,8 +26,6 @@
 - **D1**: `DB` (운영: `destiny`, 로컬: `destiny-local`)
 - **KV**: `VIEW_CACHE_KV` (조회수/뷰 캐시), `AUTH_CODE_KV` (이메일 인증 코드)
 - **R2**: `DESTINY_R2` (`R2_BUCKET_NAME = "destiny"`, `R2_PUBLIC_URL = "https://r2.youram.me"`)
-- **Vectorize**: `VECTORIZE_INDEX` (`index_name: "saju-index"`)
-- **AI**: `AI` (Cloudflare AI 바인딩)
 - **Durable Objects**:
   - `SAJU_ANALYSIS_WORKER` (`SajuAnalysisWorker`)
   - `COLUMN_WORKER` (`ColumnWorker`)
@@ -36,14 +33,14 @@
   - OAuth/인증: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (JWT 서명키 겸용)
   - Gemini AI: `GOOGLE_GEMINI_API_KEY`, `GOOGLE_GEMINI_FREE_APIKEY` (무료 운세/칼럼 생성 등)
   - 결제(Nicepay): `NICE_CLIENT_KEY`, `NICE_SECRET_KEY`
-  - 이메일/검색: `RESEND_API_KEY`, `BRAVE_API_KEY`
+  - 이메일: `RESEND_API_KEY`
   - 외부 마스터 API: `MASTER_API_ACCESSKEY`, `MASTER_API_SECRET_ACCESSKEY`, `MASTER_API_AUTHID`
 - **기타**: `ENVIRONMENT` (`development` / `production`), `observability.enabled = true`
 
 ### 4. 프로젝트 구조(요지)
 - `src/index.ts`: 앱 엔트리. CORS 설정, 전역 에러/404 핸들링, 라우트 마운트, Durable Objects(`SajuAnalysisWorker`, `ColumnWorker`) 및 `scheduled`(Cron) 핸들러 export
 - `src/api/routes.ts`: 메인 라우터 및 OpenAPI/Swagger 설정, `bearerAuth` + `verifyJWT` 인증 미들웨어, 전역 에러 DB 로깅(`logApi`)
-- `src/api/saju/ai/*`: 사주/궁합 분석(`analysisSajuApi.ts`), 재질문(`followupApi.ts`), 분석 내역 관리(`analysisManageApi.ts`), 대화형 RAG(`SajuKnowledgeApi.ts`, `RagApi.ts`), 무료 오늘의 운세(`dailyFortuneApi.ts`), 프롬프트(`prompt/*`), DO(`durable-objects/SajuAnalysisWorker.ts`)
+- `src/api/saju/ai/*`: 사주/궁합 분석(`analysisSajuApi.ts`), 재질문(`followupApi.ts`), 분석 내역 관리(`analysisManageApi.ts`), 무료 오늘의 운세(`dailyFortuneApi.ts`), 프롬프트(`prompt/*`), DO(`durable-objects/SajuAnalysisWorker.ts`)
 - `src/api/saju/profile/*`: 사용자 사주 프로필 CRUD (`saju.routes.ts`, `sajuProfileApi.ts`)
 - `src/api/user/*`: 인증(`auth/googleAuthApi.ts`, `auth/localAuthApi.ts`), 유저 정보/동의/탈퇴(`userApi.ts`), 포인트/구독/나이스페이 결제(`payment/paymentApi.ts`)
 - `src/api/celebrity/*` & `src/api/admin/celebrity/*`: 유명인 사주 조회 및 관리자 CRUD/배치 생성
@@ -51,7 +48,7 @@
 - `src/api/dream/*`: 관리자용 AI 꿈해몽 다국어 생성 및 번역 저장 (`dream.routes.ts`, `dreamApi.ts`)
 - `src/api/admin/*`: 관리자 대시보드 통계, 유저/포인트 관리, AI 토큰 사용량 통계(`adminApi.ts`), 추천 상품 관리(`recommendation/*`), API 호출/에러 히스토리(`history.routes.ts`, `historyApi.ts`)
 - `src/api/common/*`: R2 업로드 URL 발급(`r2.routes.ts`, `r2Api.ts`), 전체 사이트맵 조회(`sitemapApi.ts`)
-- `src/common/*`: Prisma 클라이언트/관리자 판별(`prismaUtils.ts`), 포인트/구독/결제 유틸(`paymentUtils.ts`), JWT/시크릿/다국어 유틸(`utils.ts`), RAG 유틸(`ragUtils.ts`), API 로거(`historyLogger.ts`), 공통 스키마(`schemas.ts`)
+- `src/common/*`: Prisma 클라이언트/관리자 판별(`prismaUtils.ts`), 포인트/구독/결제 유틸(`paymentUtils.ts`), JWT/시크릿/다국어 유틸(`utils.ts`), API 로거(`historyLogger.ts`), 공통 스키마(`schemas.ts`)
 - `prisma/schema.prisma`: D1 SQLite 전체 데이터 모델 정의
 
 ### 5. 실행 스크립트 (`package.json`)
@@ -78,9 +75,7 @@
   - `GET /analysis/status`: 분석 Job 상태 조회 및 결과 반환
   - `POST /analysis/follow-up`: 기존 분석 리포트 기반 재질문 (할인 과금)
   - `GET /analyses`, `GET/DELETE /analyses/{id}`, `PATCH /analyses/{id}/title`, `PATCH /analyses/{id}/favorite`: 분석 결과 목록/상세/삭제/제목수정/즐겨찾기
-  - `POST /saju-chat`, `GET/DELETE /saju-chat`: 대화형 RAG 채팅 및 대화 목록/삭제
   - `POST /daily-fortune`: 무료 오늘의 운세 (비인증, 출석 포인트 보상 연동)
-  - `RAG`: 지식 문서 추가/수정/삭제/조회 및 메타데이터 스키마 조회
 - `/api/celebrities` & `/api/admin/celebrities`: 유명인 목록/검색 조회 및 관리자용 단건/대량(batch) 등록·수정·삭제
 - `/api/admin`: 유저 목록/수정, 유저별 프로필·포인트·분석내역 조회, 포인트 수동 지급/차감, 모델별·유저별 AI 토큰 사용량 및 대시보드 통계
 - `/api/admin/recommendations`: 추천 상품(`Recommendation`) CRUD
@@ -118,8 +113,6 @@
 - **Durable Object (`ColumnWorker`)**:
   - 무료 API 키(`GOOGLE_GEMINI_FREE_APIKEY`)를 사용해 난이도(`초급`/`중급`/`고급`) 및 언어별 사주 칼럼 HTML 생성
   - 분량 검증(`validateHtml`) 및 기존 게시글과의 코사인/자카드 유사도 검사(`computeMaxSimilarity < 0.85`) 통과 시 커뮤니티 게시글로 자동 등록
-- **대화형 RAG (`SajuKnowledgeApi`)**:
-  - Cloudflare AI 임베딩(`@cf/baai/bge-base-en-v1.5`) + Vectorize `topK` 검색 후 D1에서 본문 로드, 필요 시 Brave Search 보강
 
 ### 9. 포인트/구독/과금 정책 (`paymentUtils.ts`)
 - **구독 정책**: 월 구독료 `900P` (30일 단위, 최대 12개월 연장 가능, 잔여 30일 단위 환불 지원)
@@ -155,6 +148,6 @@
 - **레이트리밋**: 이메일 인증 코드 요청 등에 Cloudflare Rate Limiting 또는 Turnstile 적용 권장
 
 ### 13. 체크리스트(로컬 실행)
-1. Cloudflare 바인딩 준비: D1(`destiny-local`), KV(`VIEW_CACHE_KV`, `AUTH_CODE_KV`), R2(`DESTINY_R2`), Vectorize(`saju-index`), AI, Durable Objects
-2. Secrets Store 또는 `.dev.vars` 시크릿 확인: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_GEMINI_API_KEY`, `GOOGLE_GEMINI_FREE_APIKEY`, `NICE_CLIENT_KEY`, `NICE_SECRET_KEY`, `RESEND_API_KEY`, `BRAVE_API_KEY` 등
+1. Cloudflare 바인딩 준비: D1(`destiny-local`), KV(`VIEW_CACHE_KV`, `AUTH_CODE_KV`), R2(`DESTINY_R2`), Durable Objects
+2. Secrets Store 또는 `.dev.vars` 시크릿 확인: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_GEMINI_API_KEY`, `GOOGLE_GEMINI_FREE_APIKEY`, `NICE_CLIENT_KEY`, `NICE_SECRET_KEY`, `RESEND_API_KEY` 등
 3. `npm i` (자동으로 `prisma generate` 실행) → `npm run cf-typegen` (선택) → `npm run dev` (포트 `9393`)

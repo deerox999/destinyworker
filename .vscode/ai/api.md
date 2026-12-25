@@ -17,7 +17,7 @@
 | 사용자 | `/api/user`: 프로필/동의/회원 탈퇴 |
 | 결제 | `/api/payment`: 포인트, 주문, NicePay 승인/취소, 구독 |
 | 사주 프로필 | `/api/saju-profiles`: 프로필 CRUD |
-| AI 분석 | `/api/ai`: 분석, 상태, 후속 질문, 분석 내역, 채팅, 무료 오늘의 운세 |
+| AI 분석 | `/api/ai`: 분석, 상태, 후속 질문, 분석 내역, 무료 오늘의 운세 |
 | 유명인 | `/api/celebrities`, `/api/admin/celebrities` |
 | 관리자 | `/api/admin`, `/api/admin/recommendations` |
 | 커뮤니티 | `/api/community`: 사용자/관리자 기능 및 칼럼 생성 |

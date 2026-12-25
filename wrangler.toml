@@ -42,15 +42,6 @@ binding = "AUTH_CODE_KV"         # 인증 코드용 KV
 id = "305beea2b37c45ef9cfb10f957c6c1a1"
 preview_id = "305beea2b37c45ef9cfb10f957c6c1a1"
 
-# AI 서비스 설정
-[ai]
-binding = "AI"                   # AI 모델 바인딩
-
-# Vectorize 인덱스 설정 (벡터 검색용)
-[[vectorize]]
-binding = "VECTORIZE_INDEX"      # 사주 지식 검색용 벡터 인덱스
-index_name = "saju-index"
-
 # R2 스토리지 설정
 [[r2_buckets]]
 binding = "DESTINY_R2"           # 파일 저장용 R2 버킷
@@ -113,11 +104,6 @@ secret_name = "NICE_SECRET_KEY"
 binding = "RESEND_API_KEY"
 store_id = "9aea31b0e5b24ffda2a17294171bef68"
 secret_name = "RESEND_API_KEY"
-
-[[secrets_store_secrets]]
-binding = "BRAVE_API_KEY"
-store_id = "9aea31b0e5b24ffda2a17294171bef68"
-secret_name = "BRAVE_API_KEY"
 
 [[secrets_store_secrets]]
 binding = "MASTER_API_ACCESSKEY"

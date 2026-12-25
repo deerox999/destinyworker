@@ -6,7 +6,6 @@ interface __BaseEnv_Env {
 	AUTH_CODE_KV: KVNamespace;
 	DESTINY_R2: R2Bucket;
 	DB: D1Database;
-	VECTORIZE_INDEX: VectorizeIndex;
 	GOOGLE_CLIENT_ID: SecretsStoreSecret;
 	GOOGLE_CLIENT_SECRET: SecretsStoreSecret;
 	GOOGLE_GEMINI_API_KEY: SecretsStoreSecret;
@@ -14,11 +13,9 @@ interface __BaseEnv_Env {
 	NICE_CLIENT_KEY: SecretsStoreSecret;
 	NICE_SECRET_KEY: SecretsStoreSecret;
 	RESEND_API_KEY: SecretsStoreSecret;
-	BRAVE_API_KEY: SecretsStoreSecret;
 	MASTER_API_ACCESSKEY: SecretsStoreSecret;
 	MASTER_API_SECRET_ACCESSKEY: SecretsStoreSecret;
 	MASTER_API_AUTHID: SecretsStoreSecret;
-	AI: Ai;
 	ENVIRONMENT: string;
 	R2_BUCKET_NAME: string;
 	R2_PUBLIC_URL: string;
@@ -26,7 +23,6 @@ interface __BaseEnv_Env {
 	// GOOGLE_CLIENT_SECRET: string;
 	// GOOGLE_ANDROID_ID: string;
 	// GOOGLE_GEMINI_API_KEY: string;
-	// BRAVE_API_KEY: string;
 	// RESEND_API_KEY: string;
 	// NICE_CLIENT_KEY: string;
 	// NICE_SECRET_KEY: string;

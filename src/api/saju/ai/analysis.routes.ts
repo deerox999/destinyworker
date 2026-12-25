@@ -25,32 +25,6 @@ export function createAnalysisRouter(
     description: "통합 사주 분석 API",
     tags: ["AI - 사주 분석"],
     security: [{ BearerAuth: [] }],
-    // request: {
-    //   body: {
-    //     content: {
-    //       "application/json": {
-    //         schema: z
-    //           .object({
-    //             sajuData: z.object({}).openapi({ description: "사주 데이터 (필수)" }),
-    //             options: z
-    //               .object({
-    //                 analysisType: z.string().optional(),
-    //                 type: z.string().optional(),
-    //                 userQuestion: z.string().optional(),
-    //                 analysisStyle: z.string().optional(),
-    //                 understandingLevel: z.string().optional(),
-    //                 selectedAnalysisElements: z.array(z.string()).optional(),
-    //                 i18n: z.string().optional(),
-    //                 timezone: z.string().optional(),
-    //                 highQuality: z.boolean().optional(),
-    //               })
-    //               .optional(),
-    //           })
-    //           .openapi({ type: "object" }),
-    //       },
-    //     },
-    //   },
-    // },
     responses: {
       200: {
         description: "분석 작업 등록 성공",
@@ -89,22 +63,6 @@ export function createAnalysisRouter(
       "이전 분석 보고서를 컨텍스트로 사용하여 후속 질문에만 집중해 답변합니다.",
     tags: ["AI - 사주 분석"],
     security: [{ BearerAuth: [] }],
-    // request: {
-    //   body: {
-    //     content: {
-    //       "application/json": {
-    //         schema: z
-    //           .object({
-    //             options: z.object({
-    //               followUpOfAnalysisId: z.number().int().positive(),
-    //               userQuestion: z.string().min(1),
-    //             }),
-    //           })
-    //           .openapi({ type: "object" }),
-    //       },
-    //     },
-    //   },
-    // },
     responses: {
       200: {
         description: "재질문 작업 등록 성공 (디버그용 프롬프트 반환 포함)",
