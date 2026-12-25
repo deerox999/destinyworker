@@ -651,6 +651,35 @@ export class SajuAnalysisWorker implements DurableObject {
     }
   }
 
+  private formatGatewayError(error: unknown): string {
+    let message = "";
+    if (typeof error === "string") {
+      message = error;
+    } else if (typeof error === "object" && error !== null) {
+      const err = error as Record<string, any>;
+      const code =
+        typeof err.code === "number" || typeof err.code === "string"
+          ? String(err.code)
+          : typeof err.status === "number" || typeof err.status === "string"
+            ? String(err.status)
+            : "";
+      const text =
+        typeof err.message === "string"
+          ? err.message
+          : (() => {
+              try {
+                return JSON.stringify(err);
+              } catch {
+                return "";
+              }
+            })();
+      message = code && text ? `${code}: ${text}` : text || code;
+    }
+
+    const normalized = message.replace(/\s+/g, " ").trim();
+    return normalized.length > 300 ? `${normalized.slice(0, 300)}...` : normalized;
+  }
+
   private async handleGatewayWebhook(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const jobId = url.searchParams.get("jobId");
@@ -689,7 +718,19 @@ export class SajuAnalysisWorker implements DurableObject {
       return this.createErrorResponse("Invalid callback", "Gateway run ID does not match", 409);
     }
     if (callback.error) {
-      await this.failJob(job, "AI Gateway에서 Gemini 요청 처리에 실패했습니다.");
+      const errorDetail = this.formatGatewayError(callback.error);
+      console.error("[SajuAnalysisWorker] AI Gateway webhook error", {
+        jobId: job.id,
+        gatewayRunId: job.gatewayRunId,
+        model: job.model,
+        error: errorDetail,
+      });
+      await this.failJob(
+        job,
+        errorDetail
+          ? `AI Gateway에서 Gemini 요청 처리에 실패했습니다: ${errorDetail}`
+          : "AI Gateway에서 Gemini 요청 처리에 실패했습니다."
+      );
       return this.createSuccessResponse({ success: true, status: "failed" });
     }
 
