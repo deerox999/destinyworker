@@ -9,6 +9,7 @@ import {
   updateSajuAnalysisTitle,
 } from "./analysisManageApi";
 import { AnalysisSaju, GetAnalysisSajuStatus } from "./analysisSajuApi";
+import { analyzeFacePalm, getFacePalmAnalyses } from "./facePalmAnalysisApi";
 import { FollowUpAnalysisSaju } from "./followupApi";
 
 export function createAnalysisRouter(
@@ -399,10 +400,45 @@ export function createAnalysisRouter(
     },
   });
 
+  const FacePalmGetRoute = createRoute({
+    method: "get",
+    path: "/analysis/face-palm",
+    summary: "프로필 관상/손금 분석 결과 조회",
+    description: "프로필에 저장된 기존 관상/손금 분석 결과를 조회합니다.",
+    tags: ["AI - 사주 분석"],
+    security: [{ BearerAuth: [] }],
+    responses: {
+      200: { description: "조회 성공" },
+      400: { description: "잘못된 요청 (profileId 누락)" },
+      401: { description: "인증 실패" },
+      404: { description: "프로필을 찾을 수 없음" },
+      500: { description: "서버 오류" },
+    },
+  });
+
+  const FacePalmAnalyzeRoute = createRoute({
+    method: "post",
+    path: "/analysis/face-palm",
+    summary: "프로필 관상/손금 이미지 분석",
+    description: "프로필에 업로드된 관상 또는 손금 이미지를 AI로 분석하고 결과를 저장합니다.",
+    tags: ["AI - 사주 분석"],
+    security: [{ BearerAuth: [] }],
+    responses: {
+      200: { description: "분석 성공" },
+      400: { description: "잘못된 요청 또는 업로드된 이미지 없음" },
+      401: { description: "인증 실패" },
+      402: { description: "포인트 부족" },
+      404: { description: "프로필을 찾을 수 없음" },
+      500: { description: "서버 오류" },
+    },
+  });
+
   // --- 라우트 등록 ---
   app.openapi(AnalysisSajuRoute, AnalysisSaju);
   app.openapi(FollowUpSajuRoute, FollowUpAnalysisSaju);
   app.openapi(AnalysisSajuStatusRoute, GetAnalysisSajuStatus);
+  app.openapi(FacePalmGetRoute, getFacePalmAnalyses);
+  app.openapi(FacePalmAnalyzeRoute, analyzeFacePalm);
   app.openapi(SajuAnalysisListRoute, getSajuAnalysisList);
   app.openapi(SajuAnalysisDetailRoute, getSajuAnalysisDetail);
   app.openapi(SajuAnalysisFavoriteRoute, toggleSajuAnalysisFavorite);
