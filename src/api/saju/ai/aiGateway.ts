@@ -34,6 +34,13 @@ async function requestAiGateway(
 
   const input = { ...payload };
   delete input.model;
+  const requestOptions = {
+    ...options,
+    extraHeaders: {
+      ...(options && isRecord(options.extraHeaders) ? options.extraHeaders : {}),
+      "cf-aig-allowed-providers": "google-ai-studio",
+    },
+  };
 
   const response = await fetch(
     `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run`,
@@ -48,7 +55,7 @@ async function requestAiGateway(
       body: JSON.stringify({
         model: getGatewayModel(payload.model),
         input,
-        ...(options ? { options } : {}),
+        options: requestOptions,
       }),
     }
   );
@@ -63,7 +70,12 @@ async function requestAiGateway(
   if (!response.ok || !isRecord(responseBody) || responseBody.success !== true) {
     const errors = isRecord(responseBody) && Array.isArray(responseBody.errors)
       ? responseBody.errors
-          .map((error: unknown) => isRecord(error) && typeof error.message === "string" ? error.message : "")
+          .map((error: unknown) => {
+            if (!isRecord(error) || typeof error.message !== "string") return "";
+            return typeof error.code === "number" || typeof error.code === "string"
+              ? `${error.code}: ${error.message}`
+              : error.message;
+          })
           .filter(Boolean)
           .join("; ")
       : "";
