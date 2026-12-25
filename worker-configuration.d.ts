@@ -12,7 +12,7 @@ interface __BaseEnv_Env {
 	GOOGLE_GEMINI_FREE_APIKEY: SecretsStoreSecret;
 	NICE_CLIENT_KEY: SecretsStoreSecret;
 	NICE_SECRET_KEY: SecretsStoreSecret;
-	RESEND_API_KEY: SecretsStoreSecret;
+	EMAIL: SendEmail;
 	MASTER_API_ACCESSKEY: SecretsStoreSecret;
 	MASTER_API_SECRET_ACCESSKEY: SecretsStoreSecret;
 	MASTER_API_AUTHID: SecretsStoreSecret;
@@ -23,7 +23,6 @@ interface __BaseEnv_Env {
 	// GOOGLE_CLIENT_SECRET: string;
 	// GOOGLE_ANDROID_ID: string;
 	// GOOGLE_GEMINI_API_KEY: string;
-	// RESEND_API_KEY: string;
 	// NICE_CLIENT_KEY: string;
 	// NICE_SECRET_KEY: string;
     // MASTER_API_ACCESSKEY: string;

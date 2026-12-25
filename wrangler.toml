@@ -48,6 +48,10 @@ binding = "DESTINY_R2"           # 파일 저장용 R2 버킷
 bucket_name = "destiny"
 preview_bucket_name = "destiny-dev"
 
+[[send_email]]
+name = "EMAIL"
+remote = true
+
 [durable_objects] # Durable Objects 설정 (상태 유지 객체)
 [[durable_objects.bindings]] # 바인딩 설정
 name = "SAJU_ANALYSIS_WORKER"   # 사주 분석 워커 객체
@@ -101,11 +105,6 @@ store_id = "9aea31b0e5b24ffda2a17294171bef68"
 secret_name = "NICE_SECRET_KEY"
 
 [[secrets_store_secrets]]
-binding = "RESEND_API_KEY"
-store_id = "9aea31b0e5b24ffda2a17294171bef68"
-secret_name = "RESEND_API_KEY"
-
-[[secrets_store_secrets]]
 binding = "MASTER_API_ACCESSKEY"
 store_id = "9aea31b0e5b24ffda2a17294171bef68"
 secret_name = "MASTER_API_ACCESSKEY"
@@ -129,4 +128,4 @@ port = 9393                      # 로컬 개발 서버 포트
 
 # Cloudflare Cron Triggers (UTC 기준)
 [triggers]
-crons = ["33 12 * * *"]
+crons = ["33 12 * * *", "0 15 * * *"]

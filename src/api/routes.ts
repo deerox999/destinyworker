@@ -39,7 +39,7 @@ type AppEnv = {
     GOOGLE_GEMINI_FREE_APIKEY: SecretsStoreSecret;
     NICE_CLIENT_KEY: SecretsStoreSecret;
     NICE_SECRET_KEY: SecretsStoreSecret;
-    RESEND_API_KEY: SecretsStoreSecret;
+    EMAIL: SendEmail;
     MASTER_API_ACCESSKEY: SecretsStoreSecret;
     MASTER_API_SECRET_ACCESSKEY: SecretsStoreSecret;
     MASTER_API_AUTHID: SecretsStoreSecret;

@@ -441,3 +441,31 @@ export async function deleteSajuAnalysis(c: Context): Promise<Response> {
     );
   }
 }
+
+/**
+ * 매일 자정(KST) 실행 배치: 생성 후 3개월이 지난 사주 분석 보고서 삭제 (즐겨찾기 보호)
+ */
+export async function scheduledDeleteExpiredAnalyses(env: { DB: D1Database }): Promise<void> {
+  const prisma = createPrismaClient(env.DB);
+  try {
+    const cutoffDate = new Date();
+    cutoffDate.setUTCMonth(cutoffDate.getUTCMonth() - 3);
+
+    const result = await prisma.sajuAnalysis.deleteMany({
+      where: {
+        isFavorite: false,
+        createdAt: {
+          lt: cutoffDate,
+        },
+      },
+    });
+
+    console.log(
+      `[scheduledDeleteExpiredAnalyses] Deleted ${result.count} expired analyses (before ${cutoffDate.toISOString()}, favorites protected)`
+    );
+  } catch (error) {
+    console.error("[scheduledDeleteExpiredAnalyses] Error:", error);
+  } finally {
+    await prisma.$disconnect();
+  }
+}

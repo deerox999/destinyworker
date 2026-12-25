@@ -39,7 +39,6 @@
     "hono": "^4.13.13",
     "openapi-typescript": "^7.8.0",
     "prisma": "^6.14.0",
-    "resend": "^4.7.0",
     "uuid": "^11.1.0",
     "web-push": "^3.6.7",
     "zod": "^4.0.5"

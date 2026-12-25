@@ -1,4 +1,3 @@
-import { Resend } from "resend";
 import { Context } from "hono";
 import { createPrismaClient } from "../../../common/prismaUtils";
 import { generateJWT, getSecret } from "../../../common/utils";
@@ -57,9 +56,6 @@ async function sendAuthCodeByEmail(
   language: string = "ko"
 ): Promise<boolean> {
   try {
-    const resendApiKey = await getSecret(c.env.RESEND_API_KEY);
-    const resend = new Resend(resendApiKey);
-
     // 언어별 문구 가져오기 (기본값: 한국어)
     const content = contents[language as keyof typeof contents] || contents.ko;
 
@@ -98,7 +94,7 @@ async function sendAuthCodeByEmail(
       </div>
     </div>`;
 
-    await resend.emails.send({
+    await c.env.EMAIL.send({
       from: "noreply@youram.me",
       to: email,
       subject: content.subject,

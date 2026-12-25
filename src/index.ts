@@ -5,6 +5,7 @@ import { createAppRouter } from "./api/routes";
 import { SajuAnalysisWorker } from "./api/saju/ai/durable-objects/SajuAnalysisWorker";
 import { ColumnWorker } from "./api/community/durable-objects/ColumnWorker";
 import { adminColumnApi } from "./api/community/adminColumnApi";
+import { scheduledDeleteExpiredAnalyses } from "./api/saju/ai/analysisManageApi";
 
 type Env = {
   Bindings: {
@@ -21,7 +22,7 @@ type Env = {
     GOOGLE_GEMINI_FREE_APIKEY: SecretsStoreSecret;
     NICE_CLIENT_KEY: SecretsStoreSecret;
     NICE_SECRET_KEY: SecretsStoreSecret;
-    RESEND_API_KEY: SecretsStoreSecret;
+    EMAIL: SendEmail;
     MASTER_API_ACCESSKEY: SecretsStoreSecret;
     MASTER_API_SECRET_ACCESSKEY: SecretsStoreSecret;
     MASTER_API_AUTHID: SecretsStoreSecret;
@@ -78,6 +79,12 @@ export default app;
 
 // Cloudflare Cron Triggers 스케줄 핸들러
 export const scheduled: ExportedHandlerScheduledHandler<Env["Bindings"]> = async (controller, env, ctx) => {
-  // 매일 정해진 시각에 1건 생성 시도 (실패 시 스킵)
+  if (controller.cron === "0 15 * * *") {
+    // 매일 자정(KST, 15:00 UTC) 3개월 지난 사주 분석 보고서 삭제 (즐겨찾기 보호)
+    await scheduledDeleteExpiredAnalyses(env);
+    return;
+  }
+
+  // 매일 정해진 시각(12:33 UTC)에 칼럼 1건 생성 시도 (실패 시 스킵)
   await adminColumnApi.scheduledGenerateDaily(env as any);
 };

@@ -11,7 +11,6 @@ export const createR2Client = async (env: any): Promise<S3Client | null> => {
   // console.log('GOOGLE_GEMINI_API_KEY',await getSecret(env.GOOGLE_GEMINI_API_KEY))
   // console.log('GOOGLE_CLIENT_ID',await getSecret(env.GOOGLE_CLIENT_ID))
   // console.log('GOOGLE_CLIENT_SECRET',await getSecret(env.GOOGLE_CLIENT_SECRET))
-  // console.log('RESEND_API_KEY',await getSecret(env.RESEND_API_KEY))
 
   // console.log('MASTER_API_ACCESSKEY', await getSecret(env.MASTER_API_ACCESSKEY))
   // console.log('MASTER_API_S3_ENDPOINT', await getSecret(env.MASTER_API_S3_ENDPOINT))

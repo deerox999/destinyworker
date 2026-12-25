@@ -33,8 +33,8 @@
   - OAuth/인증: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (JWT 서명키 겸용)
   - Gemini AI: `GOOGLE_GEMINI_API_KEY`, `GOOGLE_GEMINI_FREE_APIKEY` (무료 운세/칼럼 생성 등)
   - 결제(Nicepay): `NICE_CLIENT_KEY`, `NICE_SECRET_KEY`
-  - 이메일: `RESEND_API_KEY`
   - 외부 마스터 API: `MASTER_API_ACCESSKEY`, `MASTER_API_SECRET_ACCESSKEY`, `MASTER_API_AUTHID`
+- **이메일 발송**: Cloudflare Email Service의 `EMAIL` Workers 바인딩을 사용하며 `noreply@youram.me`에서 인증 메일 발송
 - **기타**: `ENVIRONMENT` (`development` / `production`), `observability.enabled = true`
 
 ### 4. 프로젝트 구조(요지)
@@ -149,5 +149,5 @@
 
 ### 13. 체크리스트(로컬 실행)
 1. Cloudflare 바인딩 준비: D1(`destiny-local`), KV(`VIEW_CACHE_KV`, `AUTH_CODE_KV`), R2(`DESTINY_R2`), Durable Objects
-2. Secrets Store 또는 `.dev.vars` 시크릿 확인: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_GEMINI_API_KEY`, `GOOGLE_GEMINI_FREE_APIKEY`, `NICE_CLIENT_KEY`, `NICE_SECRET_KEY`, `RESEND_API_KEY` 등
+2. Secrets Store 또는 `.dev.vars` 시크릿 확인: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_GEMINI_API_KEY`, `GOOGLE_GEMINI_FREE_APIKEY`, `NICE_CLIENT_KEY`, `NICE_SECRET_KEY` 등. 이메일 발송은 Cloudflare Email Service의 `EMAIL` 바인딩을 사용하며, Free 플랜에서는 수신 주소를 대시보드에서 인증해야 합니다.
 3. `npm i` (자동으로 `prisma generate` 실행) → `npm run cf-typegen` (선택) → `npm run dev` (포트 `9393`)
